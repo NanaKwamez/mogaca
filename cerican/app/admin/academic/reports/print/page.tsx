@@ -4,6 +4,7 @@ import { ReportCard, StudentReportData, SubjectScoreItem } from "@/components/ad
 import { PrintButton } from "@/components/ui/PrintButton"
 import { generateScoreBasedRemarks } from "@/lib/remarks/scoreRemark"
 import { getBulkAttendanceSummaries, getSectionFromClass } from "@/lib/attendance/service"
+import { getClassStudents } from "@/lib/students"
 import Link from "next/link"
 
 // ── Ghana grading → aggregate grade point ───────────────────────────────────
@@ -127,12 +128,7 @@ export default async function PrintReportCardsPage({
     : null
 
   // ── All Active Students in Class (Number on Roll is ALWAYS dynamic!) ──────
-  const { data: allClassStudents } = await supabase
-    .from("students")
-    .select("id, student_id_code, surname, first_name, gender, photo_url, photo_url_new")
-    .eq("class_id", class_id)
-    .eq("is_active", true)
-    .order("surname")
+  const allClassStudents = await getClassStudents(supabase, class_id)
 
   if (!allClassStudents || allClassStudents.length === 0) {
     return (

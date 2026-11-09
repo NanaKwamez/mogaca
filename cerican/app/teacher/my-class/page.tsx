@@ -6,6 +6,7 @@ import { getBulkAttendanceSummaries } from "@/lib/attendance/service"
 import { getAttendanceForDate } from "@/lib/actions/attendance"
 import { DailyAttendanceTracker } from "@/components/teacher/DailyAttendanceTracker"
 import { Badge } from "@/components/ui/Badge"
+import { getClassStudents } from "@/lib/students"
 
 export default async function TeacherMyClassPage() {
   const supabase = createServerClient()
@@ -41,24 +42,7 @@ export default async function TeacherMyClassPage() {
     )
   }
 
-  const { data: rosterRaw } = await supabase
-    .from("students")
-    .select("id, student_id_code, surname, first_name, gender, is_active, full_name")
-    .eq("class_id", myClass.id)
-    .eq("is_active", true)
-    .order("surname")
-
-  const roster = (rosterRaw ?? []).map((s: any) => {
-    const sn = (s.surname ?? "").trim()
-    const fn = (s.first_name ?? "").trim()
-    const backup = (s.full_name ?? "").trim()
-    return {
-      ...s,
-      first_name: fn || (sn ? backup.replace(sn, "").trim() : backup) || backup,
-      surname:    sn || (fn && backup !== fn ? backup.replace(fn, "").trim() : "") || "",
-      student_id_code: s.student_id_code || s.id?.slice(0, 8).toUpperCase(),
-    }
-  })
+  const roster = await getClassStudents(supabase, myClass.id)
 
   const studentIds = (roster ?? []).map((s: any) => s.id)
 
@@ -80,6 +64,7 @@ export default async function TeacherMyClassPage() {
       student_id_code: s.student_id_code,
       surname: s.surname,
       first_name: s.first_name,
+      display_name: s.display_name,
       gender: s.gender,
       days_present: summary?.days_present ?? 0,
       total_days: summary?.total_days ?? 0,
@@ -161,7 +146,7 @@ export default async function TeacherMyClassPage() {
                     <tr key={s.id} className="border-b border-border last:border-0 hover:bg-slate-50">
                       <td className="py-3 px-4 text-sm font-mono text-text-muted">{s.student_id_code}</td>
                       <td className="py-3 px-4 font-semibold text-slate-900">
-                        {s.surname}, {s.first_name}
+                        {s.display_name}
                       </td>
                       <td className="py-3 px-4 text-sm text-slate-600">{s.gender}</td>
                       <td className="py-3 px-4 text-sm font-medium">

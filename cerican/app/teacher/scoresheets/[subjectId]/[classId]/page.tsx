@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase/server"
 import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { ScoreEntryList } from "@/components/teacher/ScoreEntryList"
 import { DEFAULT_WEIGHTS } from "@/lib/scoring/weighted"
+import { getClassStudents } from "@/lib/students"
 
 export default async function TeacherScoreEntryPage({
   params,
@@ -79,14 +80,8 @@ export default async function TeacherScoreEntryPage({
   const ctWeight = Number(config?.ct_weight ?? configCols.ct_weight ?? configCols.classtest_max ?? DEFAULT_WEIGHTS.ctWeight)
   const examWeight = Number(config?.exam_weight ?? configCols.exam_weight ?? configCols.exam_max ?? DEFAULT_WEIGHTS.examWeight)
 
-  const { data: studentRows } = await supabase
-    .from("students")
-    .select("id, surname, first_name, is_active")
-    .eq("class_id", params.classId)
-    .eq("is_active", true)
-    .order("surname")
-
-  const studentIds = (studentRows ?? []).map((s: any) => s.id)
+  const students = await getClassStudents(supabase, params.classId)
+  const studentIds = students.map((s) => s.id)
 
   const { data: scoreRows } = await supabase
     .from("scores")
@@ -136,12 +131,10 @@ export default async function TeacherScoreEntryPage({
       " · Term " +
       ((ctx as any).terms?.term_number ?? "?")
 
-  const students = (studentRows ?? []).map((s: any) => {
+  const studentsWithScores = students.map((s) => {
     const sc = scoreByStudent.get(s.id)
     return {
-      id: s.id,
-      surname: s.surname,
-      first_name: s.first_name,
+      ...s,
       scores: sc
         ? {
             classwork_score: sc.classwork_score,
@@ -166,7 +159,7 @@ export default async function TeacherScoreEntryPage({
       </header>
 
       <ScoreEntryList
-        students={students as any}
+        students={studentsWithScores}
         subjectId={params.subjectId}
         classId={params.classId}
         termId={ctx.term_id}

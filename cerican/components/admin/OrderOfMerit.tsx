@@ -3,12 +3,14 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { PrintButton } from '@/components/ui/PrintButton'
+import { getClassStudents } from '@/lib/students'
 
 interface MeritStudent {
   rank: number
   student_id_code: string
   surname: string
   first_name: string
+  display_name: string
   total_score: number
   average_score: number
   grade?: string
@@ -74,12 +76,11 @@ export default function OrderOfMerit() {
     setMeritList(null)
     try {
       const supabase = createClient()
-      const [{ data: sData }, { data: subjData }] = await Promise.all([
-        supabase.from("students").select("id, student_id_code, surname, first_name").eq("class_id", classId).eq("is_active", true).order("surname"),
+      const [studentList, { data: subjData }] = await Promise.all([
+        getClassStudents(supabase, classId),
         supabase.from("subjects").select("id").eq("class_id", classId),
       ])
 
-      const studentList = sData ?? []
       const subjectIds = (subjData ?? []).map(s => s.id)
       const studentIds = studentList.map(s => s.id)
 
@@ -111,6 +112,7 @@ export default function OrderOfMerit() {
           student_id_code: stu.student_id_code ?? "",
           surname: stu.surname,
           first_name: stu.first_name,
+          display_name: stu.display_name,
           total_score: stat.sum,
           average_score: avg,
         }
@@ -205,7 +207,7 @@ export default function OrderOfMerit() {
                       #{stu.rank}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-slate-500">{stu.student_id_code}</td>
-                    <td className="py-3 px-4 font-semibold text-slate-900">{stu.surname}, {stu.first_name}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-900">{stu.display_name}</td>
                     <td className="py-3 px-4 text-center font-mono font-bold text-slate-900">{stu.total_score}</td>
                     <td className="py-3 px-4 text-center font-mono font-bold text-emerald-600">{stu.average_score}%</td>
                   </tr>

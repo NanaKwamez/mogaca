@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/Button"
 import { Badge } from "@/components/ui/Badge"
 import { ClassEditForm } from "./ClassEditForm"
+import { getClassStudents } from "@/lib/students"
 
 interface PageProps {
   params: { classId: string }
@@ -23,17 +24,8 @@ export default async function ClassEditPage({ params }: PageProps) {
     .eq("is_active", true)
     .order("surname")
 
-  const { data: classStudents } = cls
-    ? await supabase
-        .from("students")
-        .select("id, student_id_code, surname, first_name, gender")
-        .eq("class_id", params.classId)
-        .eq("is_active", true)
-        .order("surname")
-    : { data: [] }
-
   const staffOptions = staffList ?? []
-  const students = classStudents ?? []
+  const students = cls ? await getClassStudents(supabase, params.classId) : []
 
   if (!cls) {
     return (
@@ -84,7 +76,7 @@ export default async function ClassEditPage({ params }: PageProps) {
                   className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-background transition-colors"
                 >
                   <div>
-                    <p className="font-semibold text-text">{s.surname}, {s.first_name}</p>
+                    <p className="font-semibold text-text">{s.display_name}</p>
                     <p className="text-xs font-mono text-text-muted mt-0.5">{s.student_id_code} · {s.gender}</p>
                   </div>
                   <Button variant="ghost" className="text-sm">View →</Button>

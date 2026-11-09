@@ -9,6 +9,7 @@ interface Student {
   id: string
   surname: string
   first_name: string
+  display_name?: string
   scores?: {
     classwork_score: number | null
     homework_score: number | null
@@ -423,7 +424,7 @@ export function ScoreEntryList({
               .slice(0, 10)
               .map(s => (
                 <span key={s.id} className="text-xs bg-white border border-indigo-200 rounded-md px-2.5 py-1 font-semibold text-slate-800 shadow-2xs">
-                  #{rankMap.get(s.id)} {s.surname} {s.first_name}
+                  #{rankMap.get(s.id)} {s.display_name ?? `${s.surname} ${s.first_name}`}
                 </span>
               ))}
             {rankMap.size > 10 && <span className="text-xs text-indigo-500 self-center">+{rankMap.size - 10} more…</span>}
@@ -452,7 +453,7 @@ export function ScoreEntryList({
               <div className="flex items-start justify-between mb-3">
                 <div>
                   <p className="text-sm font-bold text-slate-900">
-                    {idx + 1}. {student.surname} {student.first_name}
+                    {idx + 1}. {student.display_name ?? `${student.surname} ${student.first_name}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

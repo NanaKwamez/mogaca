@@ -1,6 +1,7 @@
 import { createServerClient } from "@/lib/supabase/server"
 import Link from "next/link"
 import { PrintButton } from "@/components/ui/PrintButton"
+import { getClassStudents } from "@/lib/students"
 
 function getShortSubjectName(name: string): string {
   const n = name.trim().toLowerCase()
@@ -67,13 +68,8 @@ export default async function MasterScoreSheetPage({
   let studentTotals: Record<string, { total: number; count: number; avg: number; rank?: number }> = {}
 
   if (selectedClassId && selectedTermId) {
-    const [{ data: sData }, { data: subjData }] = await Promise.all([
-      supabase
-        .from("students")
-        .select("id, student_id_code, surname, first_name")
-        .eq("class_id", selectedClassId)
-        .eq("is_active", true)
-        .order("surname"),
+    const [studentsData, { data: subjData }] = await Promise.all([
+      getClassStudents(supabase, selectedClassId),
       supabase
         .from("subjects")
         .select("id, name, display_order")
@@ -81,7 +77,7 @@ export default async function MasterScoreSheetPage({
         .order("display_order"),
     ])
 
-    students = sData ?? []
+    students = studentsData
     subjects = subjData ?? []
 
     const subjectIds = subjects.map((s) => s.id)

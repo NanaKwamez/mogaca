@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client"
 export interface SubjectScoreItem {
   subject_id: string
   subject_name: string
+  subject_code?: string | null
   is_core?: boolean
   classwork_score?: number | null
   homework_score?: number | null
@@ -37,7 +38,7 @@ export interface StudentReportData {
   vacationDate?: string
   reopeningDate?: string
   subjects: SubjectScoreItem[]
-  totalAggregate: number | string
+  totalAggregate: number | string | null
   rawScore?: number | string
   overallAverage: number
   classAverageScore?: number | string
@@ -257,7 +258,9 @@ export function ReportCard({ data }: { data: StudentReportData }) {
         <div className="border-2 border-slate-900 mb-2.5">
           <div className="grid grid-cols-2 divide-x-2 divide-slate-900 border-b-2 border-slate-900">
             <div className="p-1.5 font-bold uppercase text-xs">
-              AGGREGATE: <span className="font-mono font-extrabold text-sm ml-1 text-slate-900">{String(totalAggregate).padStart(2, "0")}</span>
+              AGGREGATE: <span className="font-mono font-extrabold text-sm ml-1 text-slate-900">
+                {typeof totalAggregate === "number" ? String(totalAggregate).padStart(2, "0") : "—"}
+              </span>
             </div>
             <div className="p-1.5 font-bold uppercase text-xs">
               RAW SCORE: <span className="font-mono font-extrabold text-sm ml-1 text-slate-900">{computedRawScore}</span>

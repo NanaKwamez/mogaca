@@ -4,6 +4,94 @@
 
 import { createServerClient } from "@/lib/supabase/server"
 
+export interface AggregateSubjectResult {
+  subject_id?: string
+  subject_name?: string | null
+  subject_code?: string | null
+  total_score?: number | null
+  grade?: string | null
+}
+
+export interface CalculatedAggregate {
+  aggregate: number | null
+  countedSubjects: string[]
+}
+
+const CORE_SUBJECTS = new Set(["englishlanguage", "mathematics", "integratedscience", "socialstudies"])
+const ELECTIVE_SUBJECTS = new Set([
+  "creativeartsdesign",
+  "computing",
+  "careertechnology",
+  "religiousmoraleducation",
+  "ghanaianlanguagetwi",
+])
+
+function normalizeSubject(value: string | null | undefined): string {
+  return (value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")
+}
+
+function subjectKind(subject: AggregateSubjectResult): "core" | "elective" | null {
+  const name = normalizeSubject(subject.subject_name)
+  const code = normalizeSubject(subject.subject_code)
+  const values = new Set([name, code])
+
+  if (Array.from(values).some((value) => CORE_SUBJECTS.has(value) || ["eng", "english", "mat", "math", "sci", "science", "sst", "social"].includes(value))) {
+    return "core"
+  }
+  if (Array.from(values).some((value) => ELECTIVE_SUBJECTS.has(value) || ["cad", "ict", "comp", "ct", "rme", "twi", "gl"].includes(value))) {
+    return "elective"
+  }
+  return null
+}
+
+function gradePoint(grade: string | null | undefined): number | null {
+  const match = (grade ?? "").trim().toUpperCase().match(/^[A-E]?([1-9])$/)
+  return match ? Number(match[1]) : null
+}
+
+function isJhsAggregateLevel(level: string | null | undefined): boolean {
+  return /\b(?:basic|jhs)\s*[789]\b/i.test(level ?? "")
+}
+
+/**
+ * Calculate the BECE-style aggregate for JHS Basic 7-9.
+ * The grade on each result is the grade already produced from that subject's
+ * final total by the application's active grading schema.
+ */
+export function calculateAggregate(
+  subjectResults: AggregateSubjectResult[],
+  level: string | null | undefined
+): CalculatedAggregate {
+  if (!isJhsAggregateLevel(level)) return { aggregate: null, countedSubjects: [] }
+
+  const core: { subject: AggregateSubjectResult; point: number }[] = []
+  const electives: { subject: AggregateSubjectResult; point: number }[] = []
+
+  for (const subject of subjectResults) {
+    if (subject.total_score === null || subject.total_score === undefined) continue
+    const point = gradePoint(subject.grade)
+    if (point === null) continue
+    const kind = subjectKind(subject)
+    if (kind === "core") core.push({ subject, point })
+    if (kind === "elective") electives.push({ subject, point })
+  }
+
+  if (core.length !== 4 || electives.length < 2) {
+    return { aggregate: null, countedSubjects: [] }
+  }
+
+  electives.sort((a, b) => {
+    if (a.point !== b.point) return a.point - b.point
+    return Number(b.subject.total_score) - Number(a.subject.total_score)
+  })
+
+  const selected = [...core, ...electives.slice(0, 2)]
+  return {
+    aggregate: selected.reduce((sum, item) => sum + item.point, 0),
+    countedSubjects: selected.map((item) => item.subject.subject_id ?? item.subject.subject_name ?? ""),
+  }
+}
+
 export type AggregateResult =
   | { success: true; aggregate: number; subjects_used: string[] }
   | { success: false; error: string }

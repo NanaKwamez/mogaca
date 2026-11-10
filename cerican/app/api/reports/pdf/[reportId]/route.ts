@@ -31,20 +31,24 @@ export async function GET(req: Request, { params }: { params: { reportId: string
       .single()
 
     const { data: studentRes } = await supabase.from('students').select('first_name, surname').eq('id', reportData.student_id).single()
+    const { data: classRes } = await supabase.from('classes').select('name').eq('id', reportData.class_id).single()
 
     // Enrich scores with subject names
     const scoreSnapshot = version.score_snapshot || []
     const subjectIds = (scoreSnapshot || []).map((s: any) => s.subject_id)
-    const { data: subjects } = await supabase.from('subjects').select('id, name').in('id', subjectIds)
-    const subjMap = new Map((subjects || []).map((s: any) => [s.id, s.name]))
-
-    const scores = (scoreSnapshot || []).map((s: any) => ({ ...s, subject_name: subjMap.get(s.subject_id) }))
+    const { data: subjects } = await supabase.from('subjects').select('id, name, code').in('id', subjectIds)
+    const subjectsById = new Map((subjects || []).map((s: any) => [s.id, s]))
+    const scores = (scoreSnapshot || []).map((s: any) => ({
+      ...s,
+      subject_name: subjectsById.get(s.subject_id)?.name,
+      subject_code: subjectsById.get(s.subject_id)?.code,
+    }))
 
     const settings = version.settings_snapshot || {}
 
     const doc = React.createElement(ReportCardPDF, {
       student: studentRes ?? {},
-      report: reportData,
+      report: { ...reportData, class_name: classRes?.name },
       scores,
       settings,
     })

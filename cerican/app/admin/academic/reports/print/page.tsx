@@ -5,66 +5,8 @@ import { PrintButton } from "@/components/ui/PrintButton"
 import { generateScoreBasedRemarks } from "@/lib/remarks/scoreRemark"
 import { getBulkAttendanceSummaries, getSectionFromClass } from "@/lib/attendance/service"
 import { getClassStudents } from "@/lib/students"
+import { calculateAggregate } from "@/lib/scoring/aggregate"
 import Link from "next/link"
-
-// ── Ghana grading → aggregate grade point ───────────────────────────────────
-function gradeToPoint(grade: string | null | undefined): number {
-  if (!grade) return 9 // worst possible = not graded
-  switch (grade.trim().toUpperCase()) {
-    case "1": return 1
-    case "2": return 2
-    case "3": return 3
-    case "4": return 4
-    case "5": return 5
-    case "6": return 6
-    case "7": return 7
-    case "8": return 8
-    case "9": return 9
-    case "A1": return 1
-    case "B2": return 2
-    case "B3": return 3
-    case "C4": return 4
-    case "C5": return 5
-    case "C6": return 6
-    case "D7": return 7
-    case "E8": return 8
-    case "F9": return 9
-    default: return 9
-  }
-}
-
-/**
- * Compute Ghana aggregate for a student's subjects.
- * Rule: ALL core subjects + best 2 elective subjects (by grade point, lower = better).
- * Returns null if no scores exist yet.
- */
-function computeAggregate(
-  studentSubjects: SubjectScoreItem[],
-  subjectList: { id: string; name: string; is_core: boolean }[]
-): number | null {
-  const corePoints: number[] = []
-  const electivePoints: number[] = []
-
-  for (const sub of studentSubjects) {
-    const meta = subjectList.find(s => s.id === sub.subject_id)
-    const grade = sub.grade
-    if (grade === null || grade === undefined) continue // no grade = skip
-    const pt = gradeToPoint(grade)
-    if (meta?.is_core) {
-      corePoints.push(pt)
-    } else {
-      electivePoints.push(pt)
-    }
-  }
-
-  if (corePoints.length === 0 && electivePoints.length === 0) return null
-
-  // Best 2 electives = lowest 2 grade points
-  electivePoints.sort((a, b) => a - b)
-  const best2Electives = electivePoints.slice(0, 2)
-
-  return [...corePoints, ...best2Electives].reduce((sum, p) => sum + p, 0)
-}
 
 export default async function PrintReportCardsPage({
   searchParams,
@@ -153,11 +95,11 @@ export default async function PrintReportCardsPage({
   // ── Subjects (with is_core flag) ──────────────────────────────────────────
   const { data: subjects } = await supabase
     .from("subjects")
-    .select("id, name, display_order, is_core")
+    .select("id, name, code, display_order, is_core")
     .eq("class_id", class_id)
     .order("display_order")
 
-  const subjectList = (subjects ?? []) as { id: string; name: string; display_order: number; is_core: boolean }[]
+  const subjectList = (subjects ?? []) as { id: string; name: string; code: string | null; display_order: number; is_core: boolean }[]
   const allStudentIds = allClassStudents.map(s => s.id)
   const subjectIds = subjectList.map(s => s.id)
 
@@ -234,6 +176,7 @@ export default async function PrintReportCardsPage({
         return {
           subject_id: subj.id,
           subject_name: subj.name,
+          subject_code: subj.code,
           is_core: subj.is_core,
           classwork_score: cw,
           homework_score: hw,
@@ -247,7 +190,7 @@ export default async function PrintReportCardsPage({
       })
 
       // Aggregate: core + best 2 electives
-      const aggregate = computeAggregate(studentSubjects, subjectList)
+      const aggregate = calculateAggregate(studentSubjects, className).aggregate
 
       // Dynamic Attendance per student
       const attSummary = attendanceSummaries.get(stu.id)

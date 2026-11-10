@@ -1,5 +1,6 @@
 import React from 'react'
 import { Page, Text, View, Document, StyleSheet, Font } from '@react-pdf/renderer'
+import { calculateAggregate } from '@/lib/scoring/aggregate'
 
 Font.register({ family: 'Inter', src: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap' })
 
@@ -24,6 +25,15 @@ export function ReportCardPDF({ student, report, scores, settings }: any) {
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
+          <View style={styles.footer}>
+            <Text style={{ fontWeight: 600 }}>
+              Aggregate: {(() => {
+                const result = calculateAggregate(scores ?? [], report?.class_name)
+                return result.aggregate === null ? '—' : String(result.aggregate).padStart(2, '0')
+              })()}
+            </Text>
+          </View>
+
           <View>
             <Text style={styles.title}>Report Card</Text>
             <Text>{student?.first_name} {student?.surname}</Text>

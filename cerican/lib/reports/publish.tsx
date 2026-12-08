@@ -89,7 +89,7 @@ export async function publishReport(reportId: string, publishedBy: string | null
 
   // Generate PDF buffer using ReportCardPDF
   // Fetch student
-  const { data: studentRes } = await supabase.from('students').select('first_name, surname').eq('id', report.student_id).single()
+  const { data: studentRes } = await supabase.from('students').select('full_name').eq('id', report.student_id).single()
 
   const student = (studentRes && studentRes) || {}
   const settingsForPdf = settingsSnapshot || {}

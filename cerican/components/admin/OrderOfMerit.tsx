@@ -8,9 +8,7 @@ import { getClassStudents } from '@/lib/students'
 interface MeritStudent {
   rank: number
   student_id_code: string
-  surname: string
-  first_name: string
-  display_name: string
+  full_name: string | null
   total_score: number
   average_score: number
   grade?: string
@@ -110,9 +108,7 @@ export default function OrderOfMerit() {
         return {
           rank: 1,
           student_id_code: stu.student_id_code ?? "",
-          surname: stu.surname,
-          first_name: stu.first_name,
-          display_name: stu.display_name,
+          full_name: stu.full_name,
           total_score: stat.sum,
           average_score: avg,
         }
@@ -207,7 +203,7 @@ export default function OrderOfMerit() {
                       #{stu.rank}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-slate-500">{stu.student_id_code}</td>
-                    <td className="py-3 px-4 font-semibold text-slate-900">{stu.display_name}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-900">{stu.full_name ?? "Unknown student"}</td>
                     <td className="py-3 px-4 text-center font-mono font-bold text-slate-900">{stu.total_score}</td>
                     <td className="py-3 px-4 text-center font-mono font-bold text-emerald-600">{stu.average_score}%</td>
                   </tr>

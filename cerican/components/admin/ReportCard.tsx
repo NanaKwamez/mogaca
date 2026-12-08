@@ -28,6 +28,7 @@ export interface StudentReportData {
     student_id_code: string
     surname: string
     first_name: string
+    full_name: string | null
     gender?: string
     photo_url?: string | null
   }
@@ -182,7 +183,7 @@ export function ReportCard({ data }: { data: StudentReportData }) {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={photoUrl}
-                  alt={`${student?.first_name} ${student?.surname}`}
+                  alt={student?.full_name ?? ""}
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity print:hidden">
@@ -222,7 +223,7 @@ export function ReportCard({ data }: { data: StudentReportData }) {
         <div className="border-2 border-slate-900 mb-2.5">
           <div className="grid grid-cols-2 divide-x-2 divide-slate-900 border-b-2 border-slate-900">
             <div className="p-1.5 font-bold uppercase text-xs">
-              NAME: <span className="font-extrabold text-sm ml-1 text-slate-900">{(student?.surname ?? "").toUpperCase()} {(student?.first_name ?? "").toUpperCase()}</span>
+              NAME: <span className="font-extrabold text-sm ml-1 text-slate-900">{(student?.full_name ?? "").toUpperCase()}</span>
             </div>
             <div className="p-1.5 font-bold uppercase text-xs">
               ACADEMIC TERM: <span className="font-extrabold text-sm ml-1 text-slate-900">{termNumber}</span>

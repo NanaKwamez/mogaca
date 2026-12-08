@@ -43,7 +43,7 @@ export async function listArrearsForClassTerm(classId: string, termId: string) {
   const supabase = createServerClient()
   const { data: assessments, error: aErr } = await supabase
     .from('fee_assessments')
-    .select('id, student_id, amount_assessed, due_date, fee_types!inner(id, name, term_id, class_id), students!inner(first_name, surname, student_id_code)')
+    .select('id, student_id, amount_assessed, due_date, fee_types!inner(id, name, term_id, class_id), students!inner(full_name, student_id_code)')
     .eq('fee_types.class_id', classId)
     .eq('fee_types.term_id', termId)
 
@@ -73,7 +73,7 @@ export async function listArrearsForClassTerm(classId: string, termId: string) {
     return {
       assessment_id: a.id,
       student_id: a.student_id,
-      student_name: `${a.students?.surname || ''}, ${a.students?.first_name || ''}`.trim(),
+      student_name: a.students?.full_name || '',
       student_id_code: a.students?.student_id_code || null,
       fee_type_name: a.fee_types?.name || '',
       amount_assessed: Number(a.amount_assessed || 0),

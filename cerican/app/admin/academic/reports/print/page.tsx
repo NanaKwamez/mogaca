@@ -224,6 +224,7 @@ export default async function PrintReportCardsPage({
           student_id_code: stu.student_id_code ?? "",
           surname: stu.surname,
           first_name: stu.first_name,
+          full_name: stu.full_name,
           gender: stu.gender ?? "",
           photo_url: (stu as any).photo_url || (stu as any).photo_url_new || null,
         },
@@ -291,7 +292,7 @@ export default async function PrintReportCardsPage({
           </Link>
           <h1 className="text-2xl font-bold text-slate-900">
             {student_id && displayStudents.length === 1
-              ? `Report Card: ${displayStudents[0].surname} ${displayStudents[0].first_name}`
+              ? `Report Card: ${displayStudents[0].full_name}`
               : `Mass Print Report Cards — ${className}`}
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">

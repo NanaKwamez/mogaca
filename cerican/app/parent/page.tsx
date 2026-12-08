@@ -17,7 +17,7 @@ export default async function ParentHomePage() {
 
   const { data: links } = await supabase
     .from("student_guardians")
-    .select("students(id, surname, first_name, student_id_code, classes(name), is_active)")
+    .select("students(id, full_name, student_id_code, classes(name), is_active)")
     .eq("guardian_id", (guardian as any).id)
 
   const children = (links ?? []).map((l: any) => l.students).filter(Boolean)
@@ -42,7 +42,7 @@ export default async function ParentHomePage() {
           children.map((c: any) => (
             <div key={c.id} className="bg-white border border-border rounded-lg p-5">
               <p className="font-semibold text-lg">
-                {c.surname}, {c.first_name}
+                {c.full_name}
               </p>
               <p className="text-xs font-mono text-text-muted mt-0.5">{c.student_id_code}</p>
               <p className="text-sm text-text-muted mt-1">

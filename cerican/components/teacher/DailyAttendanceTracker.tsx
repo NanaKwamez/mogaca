@@ -7,9 +7,7 @@ import { Button } from "@/components/ui/Button"
 interface Student {
   id: string
   student_id_code: string
-  surname: string
-  first_name: string
-  display_name?: string
+  full_name: string | null
   gender?: string
   days_present?: number
   total_days?: number
@@ -142,7 +140,7 @@ export function DailyAttendanceTracker({ students, classId, termId, initialAtten
           return (
             <div key={s.id} className={`p-3.5 flex items-center justify-between gap-3 ${idx % 2 === 0 ? "bg-white" : "bg-slate-50/40"} hover:bg-slate-100/50 transition-colors`}>
               <div>
-                <span className="text-sm font-semibold text-text">{s.display_name ?? `${s.surname}, ${s.first_name}`}</span>
+                <span className="text-sm font-semibold text-text">{s.full_name ?? "Unknown student"}</span>
                 <div className="flex items-center gap-2 mt-0.5">
                   <span className="text-xs font-mono text-text-muted">{s.student_id_code}</span>
                   {s.days_present !== undefined && (

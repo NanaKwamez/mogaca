@@ -45,7 +45,7 @@ export default async function StudentEditPage({ params }: PageProps) {
           <Link href="/admin/manage/students" className="text-sm text-primary hover:underline mb-2 inline-block">
             ← Back to Students
           </Link>
-          <h1 className="text-2xl font-bold text-text">{student.surname}, {student.first_name}</h1>
+          <h1 className="text-2xl font-bold text-text">{student.full_name}</h1>
           <div className="flex items-center gap-2 mt-1">
             <span className="text-sm font-mono text-text-muted">{student.student_id_code}</span>
             <Badge variant={student.is_active ? "success" : "default"}>

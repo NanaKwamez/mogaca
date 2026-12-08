@@ -6,7 +6,6 @@ export interface ClassStudent {
   first_name: string
   other_names: string | null
   full_name: string | null
-  display_name: string
   gender?: string | null
   is_active?: boolean
   photo_url?: string | null
@@ -44,10 +43,9 @@ function normalizeStudent(row: Record<string, any>): ClassStudent {
   const parsedFullName = !rawFirstName && !rawSurname ? splitFullName(fullName) : null
   const firstName = rawFirstName || parsedFullName?.first_name || ""
   const surname = rawSurname || parsedFullName?.surname || ""
-  const displayName = [surname, firstName].filter(Boolean).join(", ") || "Unknown student"
 
-  if (displayName === "Unknown student" && process.env.NODE_ENV === "development") {
-    console.warn(`[students] Could not resolve a name for student ${row.id}`)
+  if (!fullName && process.env.NODE_ENV === "development") {
+    console.warn(`[students] Could not resolve a full name for student ${row.id}`)
   }
 
   return {
@@ -58,7 +56,6 @@ function normalizeStudent(row: Record<string, any>): ClassStudent {
     first_name: firstName || "Unknown student",
     other_names: row.other_names ?? null,
     full_name: fullName || null,
-    display_name: displayName,
     gender: row.gender ?? null,
     is_active: row.is_active,
     photo_url: row.photo_url ?? null,
@@ -84,10 +81,10 @@ export async function getClassStudents(
   if (error) throw new Error(`Failed to load students for class ${classId}: ${error.message}`)
 
   const students: ClassStudent[] = (data ?? []).map((row: Record<string, any>) => normalizeStudent(row))
-  const resolvedCount = students.filter((student) => student.display_name !== "Unknown student").length
+  const resolvedCount = students.filter((student) => student.full_name).length
   if (process.env.NODE_ENV === "development" && resolvedCount < students.length) {
     console.warn(
-      `[students] Resolved ${resolvedCount} names for ${students.length} displayed rows in class ${classId}`
+      `[students] Resolved ${resolvedCount} full names for ${students.length} displayed rows in class ${classId}`
     )
   }
   return students

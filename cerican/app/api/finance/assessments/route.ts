@@ -10,7 +10,7 @@ export async function GET(req: Request) {
 
     let query = supabase
       .from('fee_assessments')
-      .select('id, student_id, amount_assessed, due_date, fee_types(id, name, class_id, term_id), students(first_name, surname, student_id_code)')
+      .select('id, student_id, amount_assessed, due_date, fee_types(id, name, class_id, term_id), students(full_name, student_id_code)')
       .order('created_at', { ascending: false })
     if (studentId) query = query.eq('student_id', studentId)
 

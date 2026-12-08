@@ -16,7 +16,7 @@ const styles = StyleSheet.create({
 })
 
 export function ReportCardPDF({ student, report, scores, settings }: any) {
-  // student: { first_name, surname, ... }
+  // student: { full_name, ... }
   // report: student_report record
   // scores: array of { subject_id, class_score, exam_score, total_score, grade }
   // settings: resolved settings snapshot
@@ -36,7 +36,7 @@ export function ReportCardPDF({ student, report, scores, settings }: any) {
 
           <View>
             <Text style={styles.title}>Report Card</Text>
-            <Text>{student?.first_name} {student?.surname}</Text>
+            <Text>{student?.full_name}</Text>
             <Text>Class: {report?.class_id}</Text>
           </View>
           <View>

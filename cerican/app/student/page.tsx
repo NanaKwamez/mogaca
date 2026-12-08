@@ -9,7 +9,7 @@ export default async function StudentHomePage() {
 
   const { data: student } = await supabase
     .from("students")
-    .select("id, surname, first_name, student_id_code, classes(name)")
+    .select("id, full_name, student_id_code, classes(name)")
     .eq("user_id", session.user.id)
     .maybeSingle()
 
@@ -26,7 +26,7 @@ export default async function StudentHomePage() {
     <main className="max-w-4xl mx-auto p-6 space-y-6">
       <header>
         <h1 className="text-2xl font-bold">
-          Welcome, {(student as any).first_name} 👋
+          Welcome, {(student as any).full_name} 👋
         </h1>
         <p className="text-sm text-text-muted mt-1">
           {(student as any).classes?.name ?? "—"} · Student ID: {(student as any).student_id_code}

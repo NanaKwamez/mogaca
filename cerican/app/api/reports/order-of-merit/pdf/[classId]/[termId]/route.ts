@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: { params: { classId: string;
 
     const { data: reports, error } = await supabase
       .from('student_reports')
-      .select('id, student_id, total_score, aggregate, overall_position, out_of, students(first_name, surname)')
+      .select('id, student_id, total_score, aggregate, overall_position, out_of, students(full_name)')
       .eq('class_id', classId)
       .eq('term_id', termId)
       .not('aggregate', 'is', null)
@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: { params: { classId: string;
 
     const rows = (reports || []).map((r: any) => ({
       student_id: r.student_id,
-      name: r.students ? `${r.students.first_name} ${r.students.surname}` : undefined,
+      name: r.students?.full_name,
       aggregate: r.aggregate,
       out_of: r.out_of,
     }))

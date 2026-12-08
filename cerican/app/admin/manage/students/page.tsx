@@ -21,7 +21,7 @@ export default async function StudentsManagePage({
 
   let studentsQuery = supabase
     .from("students")
-    .select("id, student_id_code, surname, first_name, gender, is_active, classes(name)")
+    .select("id, student_id_code, surname, first_name, full_name, gender, is_active, classes(name)")
     .eq("is_active", true)
 
   if (classId) {
@@ -31,7 +31,7 @@ export default async function StudentsManagePage({
   if (search.trim()) {
     const pattern = `%${search.trim()}%`
     studentsQuery = studentsQuery.or(
-      `surname.ilike.${pattern},first_name.ilike.${pattern},student_id_code.ilike.${pattern}`
+      `full_name.ilike.${pattern},surname.ilike.${pattern},first_name.ilike.${pattern},student_id_code.ilike.${pattern}`
     )
   }
 
@@ -95,7 +95,7 @@ export default async function StudentsManagePage({
               <div key={s.id} className="bg-surface border border-border rounded-lg p-4">
                 <div className="flex justify-between items-start">
                   <div>
-                    <p className="font-semibold text-text">{s.surname}, {s.first_name}</p>
+                    <p className="font-semibold text-text">{s.full_name}</p>
                     <p className="text-xs font-mono text-text-muted mt-0.5">{s.student_id_code}</p>
                     <p className="text-sm text-text-muted mt-1">{s.classes?.name ?? "No class"} · {s.gender}</p>
                   </div>
@@ -127,7 +127,7 @@ export default async function StudentsManagePage({
                 {students.map((s: any) => (
                   <tr key={s.id} className="border-b border-border hover:bg-background transition-colors">
                     <td className="py-3 px-4 text-sm font-mono text-text-muted">{s.student_id_code}</td>
-                    <td className="py-3 px-4 text-sm font-semibold text-text">{s.surname}, {s.first_name}</td>
+                    <td className="py-3 px-4 text-sm font-semibold text-text">{s.full_name}</td>
                     <td className="py-3 px-4 text-sm text-text">{s.classes?.name ?? "—"}</td>
                     <td className="py-3 px-4 text-sm text-text">{s.gender}</td>
                     <td className="py-3 px-4">
@@ -135,7 +135,7 @@ export default async function StudentsManagePage({
                     </td>
                     <td className="py-3 px-4">
                       <Link href={`/admin/manage/students/${s.id}`}>
-                        <Button variant="ghost" className="text-sm" aria-label={`Edit ${s.first_name} ${s.surname}`}>
+                        <Button variant="ghost" className="text-sm" aria-label={`Edit ${s.full_name}`}>
                           Edit →
                         </Button>
                       </Link>

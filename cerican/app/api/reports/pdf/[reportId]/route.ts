@@ -30,7 +30,7 @@ export async function GET(req: Request, { params }: { params: { reportId: string
       .eq('id', reportId)
       .single()
 
-    const { data: studentRes } = await supabase.from('students').select('first_name, surname').eq('id', reportData.student_id).single()
+    const { data: studentRes } = await supabase.from('students').select('full_name').eq('id', reportData.student_id).single()
     const { data: classRes } = await supabase.from('classes').select('name').eq('id', reportData.class_id).single()
 
     // Enrich scores with subject names

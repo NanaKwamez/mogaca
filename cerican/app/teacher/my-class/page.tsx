@@ -62,9 +62,7 @@ export default async function TeacherMyClassPage() {
     return {
       id: s.id,
       student_id_code: s.student_id_code,
-      surname: s.surname,
-      first_name: s.first_name,
-      display_name: s.display_name,
+      full_name: s.full_name,
       gender: s.gender,
       days_present: summary?.days_present ?? 0,
       total_days: summary?.total_days ?? 0,
@@ -146,7 +144,7 @@ export default async function TeacherMyClassPage() {
                     <tr key={s.id} className="border-b border-border last:border-0 hover:bg-slate-50">
                       <td className="py-3 px-4 text-sm font-mono text-text-muted">{s.student_id_code}</td>
                       <td className="py-3 px-4 font-semibold text-slate-900">
-                        {s.display_name}
+                        {s.full_name ?? "Unknown student"}
                       </td>
                       <td className="py-3 px-4 text-sm text-slate-600">{s.gender}</td>
                       <td className="py-3 px-4 text-sm font-medium">

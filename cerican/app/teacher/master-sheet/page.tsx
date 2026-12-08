@@ -328,7 +328,7 @@ export default async function TeacherMasterSheetPage({
                       {stu.student_id_code}
                     </td>
                     <td className="py-1.5 px-3 text-sm print:text-[10px] font-semibold text-text print:text-black sticky left-[80px] print:static bg-inherit z-10 whitespace-nowrap border-r border-border print:border-black">
-                      {stu.surname}, {stu.first_name}
+                      {stu.full_name}
                     </td>
                     {subjects.map((subj: any) => {
                       const key = `${stu.id}::${subj.id}`

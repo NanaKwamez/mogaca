@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 
 type StudentReportRow = {
   id: string
-  student_id: { first_name: string; surname: string }
+  student_id: { full_name: string }
   class_id: { id: string; name: string }
   term_id: { id: string; term_number: number }
 }
@@ -34,7 +34,7 @@ export default function PreviewPage() {
           .from('student_reports')
           .select(`
             id,
-            student_id (first_name, surname),
+            student_id (full_name),
             class_id (id, name),
             term_id (id, term_number)
           `)
@@ -50,7 +50,7 @@ export default function PreviewPage() {
             if (s && c && t) {
               items.push({
                 id: r.id,
-                label: `${s.first_name} ${s.surname} · ${c.name} · Term ${t.term_number}`
+                label: `${s.full_name} · ${c.name} · Term ${t.term_number}`
               })
             }
           }

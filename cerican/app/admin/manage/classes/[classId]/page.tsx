@@ -76,7 +76,7 @@ export default async function ClassEditPage({ params }: PageProps) {
                   className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-background transition-colors"
                 >
                   <div>
-                    <p className="font-semibold text-text">{s.display_name}</p>
+                    <p className="font-semibold text-text">{s.full_name ?? "Unknown student"}</p>
                     <p className="text-xs font-mono text-text-muted mt-0.5">{s.student_id_code} · {s.gender}</p>
                   </div>
                   <Button variant="ghost" className="text-sm">View →</Button>

@@ -4,10 +4,22 @@ import { ReportCard, StudentReportData, SubjectScoreItem } from "@/components/ad
 import { PrintButton } from "@/components/ui/PrintButton"
 import { generateScoreBasedRemarks, loadRemarkContext } from "@/lib/remarks/scoreRemark"
 import { getBulkAttendanceSummaries, getSectionFromClass } from "@/lib/attendance/service"
-import { getClassStudents } from "@/lib/students"
+import { getClassStudents, type ClassStudent } from "@/lib/students"
 import { calculateAggregate } from "@/lib/scoring/aggregate"
 import { roundScore } from "@/lib/scoring/format"
 import Link from "next/link"
+
+function ReportLoadError({ message }: { message: string }) {
+  return (
+    <div className="max-w-2xl mx-auto py-12 text-center bg-white border border-red-200 rounded-lg p-8">
+      <h2 className="text-xl font-bold text-red-700 mb-2">Report data could not be loaded</h2>
+      <p className="text-sm text-slate-700">{message}</p>
+      <Link href="/admin/academic/reports" className="inline-block mt-4 text-sm text-primary font-medium underline">
+        Return to Reports
+      </Link>
+    </div>
+  )
+}
 
 export default async function PrintReportCardsPage({
   searchParams,
@@ -26,7 +38,7 @@ export default async function PrintReportCardsPage({
     .maybeSingle()
   if (contextError) {
     console.error("Could not load the current school term:", contextError.message)
-    throw new Error("Could not load the current school term.")
+    return <ReportLoadError message="The current term could not be loaded. Please check the school term settings." />
   }
 
   const selectedTermId = term_id ?? ctx?.term_id ?? ""
@@ -54,22 +66,20 @@ export default async function PrintReportCardsPage({
     supabase.from("schools").select("name, motto, email, phone, address").limit(1).maybeSingle(),
     supabase.from("school_calendar").select("*").eq("term_id", selectedTermId)
   ])
-  for (const [label, result] of [
-    ["class", classResult],
-    ["term", termResult],
-    ["school", schoolResult],
-    ["school calendar", calendarResult],
-  ] as const) {
-    if (result.error) {
-      console.error(`Could not load ${label} data for report cards:`, result.error.message)
-      throw new Error(`Could not load ${label} data for report cards.`)
-    }
+  if (classResult.error || termResult.error) {
+    const error = classResult.error ?? termResult.error
+    console.error("Could not load report-card class or term:", error?.message)
+    return <ReportLoadError message="The selected class or term could not be loaded. Please verify the selection and try again." />
   }
+  if (schoolResult.error) console.error("Could not load school profile for report cards:", schoolResult.error.message)
+  if (calendarResult.error) console.error("Could not load school calendar for report cards:", calendarResult.error.message)
   const classRow = classResult.data
   const termRow = termResult.data
-  const schoolRow = schoolResult.data
-  const calendarRows = calendarResult.data
-  if (!classRow || !termRow) throw new Error("The selected class or term no longer exists.")
+  const schoolRow = schoolResult.error ? null : schoolResult.data
+  const calendarRows = calendarResult.error ? [] : calendarResult.data
+  if (!classRow || !termRow) {
+    return <ReportLoadError message="The selected class or term no longer exists. Please choose another one." />
+  }
 
   const className = classRow.name
   const termNumber = termRow.term_number ?? 1
@@ -91,7 +101,13 @@ export default async function PrintReportCardsPage({
     : null
 
   // ── All Active Students in Class (Number on Roll is ALWAYS dynamic!) ──────
-  const allClassStudents = await getClassStudents(supabase, class_id)
+  let allClassStudents: ClassStudent[]
+  try {
+    allClassStudents = await getClassStudents(supabase, class_id)
+  } catch (error) {
+    console.error("Could not load report-card students:", error)
+    return <ReportLoadError message="Students for this class could not be loaded. Please try again or contact an administrator." />
+  }
 
   if (!allClassStudents || allClassStudents.length === 0) {
     return (
@@ -121,7 +137,7 @@ export default async function PrintReportCardsPage({
     .order("display_order")
   if (subjectsError) {
     console.error("Could not load report-card subjects:", subjectsError.message)
-    throw new Error("Could not load report-card subjects.")
+    return <ReportLoadError message="Subjects for this class could not be loaded. Please try again or contact an administrator." />
   }
 
   const subjectList = (subjects ?? []) as { id: string; name: string; code: string | null; display_order: number; is_core: boolean }[]
@@ -139,7 +155,7 @@ export default async function PrintReportCardsPage({
       .in("subject_id", subjectIds)
     if (scoresError) {
       console.error("Could not load report-card scores:", scoresError.message)
-      throw new Error("Could not load report-card scores.")
+      return <ReportLoadError message="Scores for this class and term could not be loaded. Please try again or contact an administrator." />
     }
 
     for (const sc of scoreRows ?? []) {
@@ -241,6 +257,10 @@ export default async function PrintReportCardsPage({
         attendancePct,
         stu.division ?? null
       )
+      const attendanceError = attSummary?.error
+      const remarkStatus = remarkDetails.status === "READY" && !attendanceError
+        ? "READY"
+        : "PENDING_REVIEW"
 
       return {
         schoolName: schoolRow?.name ?? "MORNING GLORY ACADEMY",
@@ -275,8 +295,10 @@ export default async function PrintReportCardsPage({
         topScoringSubject: remarkDetails.topScoringSubject ?? undefined,
         teacherRemark: remarkDetails.teacherRemark ?? undefined,
         headmasterRemark: remarkDetails.headmasterRemark ?? undefined,
-        remarkStatus: remarkDetails.status,
-        remarkNote: remarkDetails.reason ?? undefined,
+        remarkStatus,
+        remarkNote: attendanceError
+          ? "Attendance could not be verified; review required."
+          : remarkDetails.reason ?? undefined,
       }
     })
   )

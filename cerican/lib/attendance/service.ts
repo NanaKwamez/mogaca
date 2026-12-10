@@ -4,6 +4,7 @@ export interface AttendanceSummary {
   days_present: number
   total_days: number
   pct: number | null
+  error?: string
 }
 
 export function getSectionFromClass(className?: string | null, sortOrder?: number | null): 'preschool' | 'primary' | 'jhs' {
@@ -136,6 +137,7 @@ export async function getBulkAttendanceSummaries(
 
   // 2. Dynamically fetch total_school_days configured by admin for this section & term
   let total_days = 0
+  let attendanceDataError: string | undefined
 
   const { data: calData, error: calendarError } = await supabase
     .from('school_calendar')
@@ -143,9 +145,12 @@ export async function getBulkAttendanceSummaries(
     .eq('term_id', termId)
     .eq('section', section)
     .maybeSingle()
-  if (calendarError) throw new Error(`Could not load attendance calendar: ${calendarError.message}`)
+  if (calendarError) {
+    console.error('Could not load attendance calendar:', calendarError.message)
+    attendanceDataError = 'Attendance calendar could not be loaded.'
+  }
 
-  if (calData?.total_school_days && calData.total_school_days > 0) {
+  if (!calendarError && calData?.total_school_days && calData.total_school_days > 0) {
     total_days = calData.total_school_days
   } else {
     // Check terms table
@@ -154,10 +159,14 @@ export async function getBulkAttendanceSummaries(
       .select('total_school_days')
       .eq('id', termId)
       .maybeSingle()
-    if (termError) throw new Error(`Could not load term attendance days: ${termError.message}`)
+    if (termError) {
+      console.error('Could not load term attendance days:', termError.message)
+      attendanceDataError = 'Attendance day totals could not be loaded.'
+    }
 
-    if (termData?.total_school_days && termData.total_school_days > 0) {
+    if (!termError && termData?.total_school_days && termData.total_school_days > 0) {
       total_days = termData.total_school_days
+      attendanceDataError = undefined
     }
   }
 
@@ -167,7 +176,18 @@ export async function getBulkAttendanceSummaries(
     .select('student_id, status, date')
     .in('student_id', studentIds)
     .eq('term_id', termId)
-  if (attendanceError) throw new Error(`Could not load student attendance: ${attendanceError.message}`)
+  if (attendanceError) {
+    console.error('Could not load student attendance:', attendanceError.message)
+    for (const sid of studentIds) {
+      result.set(sid, {
+        days_present: 0,
+        total_days: 0,
+        pct: null,
+        error: 'Attendance records could not be loaded.',
+      })
+    }
+    return result
+  }
 
   const presentDates = new Map<string, Set<string>>()
   const recordedDates = new Map<string, Set<string>>()
@@ -182,15 +202,11 @@ export async function getBulkAttendanceSummaries(
     }
   }
 
-  // 4. Assemble attendance summaries
-  if (total_days === 0) {
-    total_days = new Set((attendanceRows ?? []).map(row => row.date)).size
-  }
-
+  // 4. Assemble attendance summaries. Recorded dates alone cannot establish the school-day denominator.
   for (const sid of studentIds) {
     const days_present = presentDates.get(sid)?.size ?? 0
     const hasRecords = (recordedDates.get(sid)?.size ?? 0) > 0
-    const effectiveTotal = hasRecords ? Math.max(total_days, days_present) : 0
+    const effectiveTotal = hasRecords && total_days > 0 ? Math.max(total_days, days_present) : 0
     const pct = hasRecords && effectiveTotal > 0
       ? Math.round((days_present / effectiveTotal) * 1000) / 10
       : null
@@ -199,6 +215,7 @@ export async function getBulkAttendanceSummaries(
       days_present,
       total_days: effectiveTotal,
       pct,
+      ...(attendanceDataError ? { error: attendanceDataError } : {}),
     })
   }
 

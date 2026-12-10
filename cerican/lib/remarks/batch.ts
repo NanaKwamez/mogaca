@@ -51,7 +51,7 @@ export async function generateRemarksForClassTerm(classId: string, termId: strin
       // Load student record to build a richer profile for rendering
       const { data: student, error: studentErr } = await supabase
         .from('students')
-        .select('first_name, gender, division')
+        .select('first_name, gender')
         .eq('id', r.student_id)
         .single()
       if (studentErr || !student) throw new Error(`Could not load student profile${studentErr ? `: ${studentErr.message}` : "."}`)
@@ -61,7 +61,7 @@ export async function generateRemarksForClassTerm(classId: string, termId: strin
         id: r.student_id,
         first_name: student?.first_name ?? '',
         gender: (student?.gender as any) ?? 'Other',
-        division: student?.division ?? null,
+        division: null,
         prev_pos: null,
         cur_pos: r.overall_position ?? null,
         total_students: r.out_of ?? null,

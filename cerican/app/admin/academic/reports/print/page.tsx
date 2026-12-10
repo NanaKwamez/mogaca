@@ -254,8 +254,7 @@ export default async function PrintReportCardsPage({
           total_score: s.total_score ?? null,
           grade: s.grade ?? null,
         })),
-        attendancePct,
-        stu.division ?? null
+        attendancePct
       )
       const attendanceError = attSummary?.error
       const remarkStatus = remarkDetails.status === "READY" && !attendanceError

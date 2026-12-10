@@ -146,7 +146,7 @@ export default function RemarksRunner() {
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-slate-900 text-base">Generation Result for {selectedClass}</h3>
             <span className={`text-xs font-bold px-3 py-1 rounded-full ${result.total === 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-              {result.total === 0 ? 'No reports to process' : '✓ Completed'}
+              {result.total === 0 ? 'No active students to process' : result.errors?.length ? 'Completed with issues' : '✓ Completed'}
             </span>
           </div>
 
@@ -158,7 +158,7 @@ export default function RemarksRunner() {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200 text-center">
             <div>
-              <span className="text-xs text-slate-500 font-medium block">Report Records</span>
+              <span className="text-xs text-slate-500 font-medium block">Active Students</span>
               <span className="text-xl font-bold text-slate-900 font-mono">{result.total ?? 0}</span>
             </div>
             <div>
@@ -166,7 +166,7 @@ export default function RemarksRunner() {
               <span className="text-xl font-bold text-emerald-600 font-mono">{result.generated ?? 0}</span>
             </div>
             <div>
-              <span className="text-xs text-slate-500 font-medium block">Already Approved</span>
+              <span className="text-xs text-slate-500 font-medium block">Skipped</span>
               <span className="text-xl font-bold text-blue-600 font-mono">{result.skipped_already_generated_or_approved ?? 0}</span>
             </div>
             <div>

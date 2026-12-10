@@ -3,6 +3,7 @@
 
 import { createServerClient } from '@/lib/supabase/server'
 import { generateRemark } from './generate'
+import { buildMissingStudentReportSeeds } from './reportSeeds'
 
 export interface BatchSummary {
   total: number
@@ -17,22 +18,75 @@ export async function generateRemarksForClassTerm(classId: string, termId: strin
   const supabase = createServerClient()
   const summary: BatchSummary = { total: 0, generated: 0, skipped_already_generated_or_approved: 0, manual_review_required: 0, errors: [] }
 
-  // Load student reports for the class and term
-  const { data: reports, error: fetchErr } = await supabase
-    .from('student_reports')
-    .select('*')
+  const { data: students, error: studentsError } = await supabase
+    .from('students')
+    .select('id')
     .eq('class_id', classId)
-    .eq('term_id', termId)
+    .eq('is_active', true)
+  if (studentsError) throw new Error(`Could not load active students for this class: ${studentsError.message}`)
 
-  if (fetchErr) throw new Error(`Could not load student report records: ${fetchErr.message}`)
-  if (!reports || reports.length === 0) {
-    summary.message = "No student_reports records exist for this class and term. Reports must be created before the persisted remark engine can process them."
+  const studentIds = (students ?? []).map(student => student.id)
+  summary.total = studentIds.length
+  if (studentIds.length === 0) {
+    summary.message = "No active students are enrolled in this class."
     return summary
   }
 
-  summary.total = reports.length
+  // Create only missing draft report anchors; never overwrite existing reports.
+  const { data: existingReports, error: fetchErr } = await supabase
+    .from('student_reports')
+    .select('id, student_id, term_id, class_id, status')
+    .eq('term_id', termId)
+    .in('student_id', studentIds)
 
-  for (const r of reports) {
+  if (fetchErr) throw new Error(`Could not load existing student report records: ${fetchErr.message}`)
+  const missingReports = buildMissingStudentReportSeeds(
+    studentIds,
+    existingReports ?? [],
+    classId,
+    termId
+  )
+
+  if (missingReports.length > 0) {
+    const { error: seedError } = await supabase
+      .from('student_reports')
+      .upsert(missingReports, {
+        onConflict: 'student_id,term_id',
+        ignoreDuplicates: true,
+      })
+    if (seedError) throw new Error(`Could not create draft report records: ${seedError.message}`)
+    summary.message = `Created ${missingReports.length} missing draft report record(s). Existing report records were left unchanged.`
+  }
+
+  const { data: reports, error: reportsError } = await supabase
+    .from('student_reports')
+    .select('id, student_id, term_id, class_id, status, overall_position, out_of, attendance_days_present, total_school_days')
+    .eq('term_id', termId)
+    .in('student_id', studentIds)
+  if (reportsError) throw new Error(`Could not load report records for remark generation: ${reportsError.message}`)
+
+  const reportByStudent = new Map((reports ?? []).map(report => [report.student_id, report]))
+  const reportsToProcess = []
+  for (const studentId of studentIds) {
+    const report = reportByStudent.get(studentId)
+    if (!report) {
+      summary.errors.push({
+        student_report_id: studentId,
+        error: "No report record is visible for this student and term. Check student_reports permissions.",
+      })
+    } else if (report.class_id !== classId) {
+      summary.errors.push({
+        student_report_id: report.id,
+        error: "An existing report for this student and term belongs to another class; it was not changed.",
+      })
+    } else if (report.status === 'PUBLISHED' || report.status === 'SUPERSEDED') {
+      summary.skipped_already_generated_or_approved += 1
+    } else {
+      reportsToProcess.push(report)
+    }
+  }
+
+  for (const r of reportsToProcess) {
     try {
       // For idempotency: check existing generation log for this report and remark types
       const { data: existingLogs, error: logsErr } = await supabase

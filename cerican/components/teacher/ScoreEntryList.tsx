@@ -109,6 +109,8 @@ export function ScoreEntryList({
     setWeightErr(null)
     const res = await updateScoresheetConfigWeights({
       termId,
+      classId,
+      subjectId,
       hwWeight: weights.hwWeight,
       cwWeight: weights.cwWeight,
       ctWeight: weights.ctWeight,
@@ -188,6 +190,7 @@ export function ScoreEntryList({
       student_id: studentId,
       subject_id: subjectId,
       term_id: termId,
+      class_id: classId,
       classwork_score: cw.num,
       homework_score: hw.num,
       classtest_score: ct.num,
@@ -289,7 +292,7 @@ export function ScoreEntryList({
                 <span>⚙️</span> Weighted Grading Adjuster
               </h3>
               <p className="text-xs text-slate-300 mt-0.5">
-                Configure weight percentages for the 4 assessment sections. Raw scores are normalized automatically.
+                These weights apply only to {className} for this term. Other classes keep their current weights.
               </p>
             </div>
 

@@ -34,11 +34,38 @@ export const DEFAULT_WEIGHTS: AssessmentWeights = {
   examWeight: 50,
 }
 
+export function resolveAssessmentWeights(
+  config: {
+    columns?: Record<string, number | null> | null
+    hw_weight?: number | null
+    cw_weight?: number | null
+    ct_weight?: number | null
+    exam_weight?: number | null
+  } | null,
+  classOverride?: AssessmentWeights | null
+): AssessmentWeights {
+  const columns = config?.columns ?? {}
+  return {
+    hwWeight: Number(classOverride?.hwWeight ?? config?.hw_weight ?? columns.hw_weight ?? columns.homework_max ?? DEFAULT_WEIGHTS.hwWeight),
+    cwWeight: Number(classOverride?.cwWeight ?? config?.cw_weight ?? columns.cw_weight ?? columns.classwork_max ?? DEFAULT_WEIGHTS.cwWeight),
+    ctWeight: Number(classOverride?.ctWeight ?? config?.ct_weight ?? columns.ct_weight ?? columns.classtest_max ?? DEFAULT_WEIGHTS.ctWeight),
+    examWeight: Number(classOverride?.examWeight ?? config?.exam_weight ?? columns.exam_weight ?? columns.exam_max ?? DEFAULT_WEIGHTS.examWeight),
+  }
+}
+
 /**
  * Validates that weights sum to exactly 100%
  */
 export function validateWeights(weights: AssessmentWeights): { valid: boolean; sum: number; error?: string } {
-  const sum = (weights.hwWeight || 0) + (weights.cwWeight || 0) + (weights.ctWeight || 0) + (weights.examWeight || 0)
+  const values = [weights.hwWeight, weights.cwWeight, weights.ctWeight, weights.examWeight]
+  const sum = values.reduce((total, value) => total + (value || 0), 0)
+  if (values.some(value => !Number.isInteger(value) || value < 0 || value > 100)) {
+    return {
+      valid: false,
+      sum,
+      error: "Each weight must be a whole number from 0 to 100%.",
+    }
+  }
   if (sum !== 100) {
     return {
       valid: false,

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import { createServerClient } from "@/lib/supabase/server"
 import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { ScoreEntryList } from "@/components/teacher/ScoreEntryList"
-import { DEFAULT_WEIGHTS } from "@/lib/scoring/weighted"
+import { resolveAssessmentWeights } from "@/lib/scoring/weighted"
 import { getClassStudents } from "@/lib/students"
 
 export default async function TeacherScoreEntryPage({
@@ -72,13 +72,24 @@ export default async function TeacherScoreEntryPage({
     .from("scoresheet_config")
     .select("columns, hw_weight, cw_weight, ct_weight, exam_weight")
     .eq("term_id", ctx.term_id)
+    .is("class_id", null)
     .maybeSingle()
 
-  const configCols = (config?.columns as any) || {}
-  const hwWeight = Number(config?.hw_weight ?? configCols.hw_weight ?? configCols.homework_max ?? DEFAULT_WEIGHTS.hwWeight)
-  const cwWeight = Number(config?.cw_weight ?? configCols.cw_weight ?? configCols.classwork_max ?? DEFAULT_WEIGHTS.cwWeight)
-  const ctWeight = Number(config?.ct_weight ?? configCols.ct_weight ?? configCols.classtest_max ?? DEFAULT_WEIGHTS.ctWeight)
-  const examWeight = Number(config?.exam_weight ?? configCols.exam_weight ?? configCols.exam_max ?? DEFAULT_WEIGHTS.examWeight)
+  const { data: classWeights, error: classWeightsError } = await supabase
+    .from("scoresheet_class_weights")
+    .select("hw_weight, cw_weight, ct_weight, exam_weight")
+    .eq("class_id", params.classId)
+    .eq("term_id", ctx.term_id)
+    .maybeSingle()
+
+  if (classWeightsError) throw new Error(`Failed to load class score weights: ${classWeightsError.message}`)
+
+  const weights = resolveAssessmentWeights(config, classWeights ? {
+    hwWeight: Number(classWeights.hw_weight),
+    cwWeight: Number(classWeights.cw_weight),
+    ctWeight: Number(classWeights.ct_weight),
+    examWeight: Number(classWeights.exam_weight),
+  } : null)
 
   const students = await getClassStudents(supabase, params.classId)
   const studentIds = students.map((s) => s.id)
@@ -163,10 +174,10 @@ export default async function TeacherScoreEntryPage({
         subjectId={params.subjectId}
         classId={params.classId}
         termId={ctx.term_id}
-        hwWeight={hwWeight}
-        cwWeight={cwWeight}
-        ctWeight={ctWeight}
-        examWeight={examWeight}
+        hwWeight={weights.hwWeight}
+        cwWeight={weights.cwWeight}
+        ctWeight={weights.ctWeight}
+        examWeight={weights.examWeight}
         submissionStatus={submission?.status ?? "DRAFT"}
         subjectName={subjectRow?.name ?? "—"}
         className={classRow?.name ?? "—"}

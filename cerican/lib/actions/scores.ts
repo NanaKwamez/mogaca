@@ -3,7 +3,8 @@
 import { createServerClient } from "@/lib/supabase/server"
 import { computeGrade, GES_STANDARD_BANDS } from "@/lib/scoring/grades"
 import { recomputeSubjectPositions } from "@/lib/scoring/positions"
-import { calculateFinalGrade, RAW_MAX_SCORES, validateWeights, AssessmentWeights, DEFAULT_WEIGHTS } from "@/lib/scoring/weighted"
+import { calculateFinalGrade, RAW_MAX_SCORES, resolveAssessmentWeights, validateWeights, AssessmentWeights } from "@/lib/scoring/weighted"
+import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { z } from "zod"
 
 // Score save schema — raw scores entered by teachers
@@ -11,11 +12,22 @@ const scoreSaveSchema = z.object({
   student_id: z.string().uuid(),
   subject_id: z.string().uuid(),
   term_id: z.string().uuid(),
+  class_id: z.string().uuid(),
   classwork_score: z.number().min(0).max(RAW_MAX_SCORES.classwork).nullable().optional(),
   homework_score: z.number().min(0).max(RAW_MAX_SCORES.homework).nullable().optional(),
   classtest_score: z.number().min(0).max(RAW_MAX_SCORES.classtest).nullable().optional(),
   exam_score: z.number().min(0).max(RAW_MAX_SCORES.exam).nullable().optional(),
   class_score: z.number().min(0).nullable().optional(),
+})
+
+const scoresheetWeightSchema = z.object({
+  termId: z.string().uuid(),
+  classId: z.string().uuid(),
+  subjectId: z.string().uuid(),
+  hwWeight: z.number(),
+  cwWeight: z.number(),
+  ctWeight: z.number(),
+  examWeight: z.number(),
 })
 
 export type ScoreSaveResult =
@@ -25,7 +37,7 @@ export type ScoreSaveResult =
 export async function saveScore(formData: unknown): Promise<ScoreSaveResult> {
   const parsed = scoreSaveSchema.safeParse(formData)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
-  const { student_id, subject_id, term_id, classwork_score, homework_score, classtest_score, exam_score } = parsed.data
+  const { student_id, subject_id, term_id, class_id, classwork_score, homework_score, classtest_score, exam_score } = parsed.data
 
   const supabase = createServerClient()
   const { data: { session } } = await supabase.auth.getSession()
@@ -36,6 +48,7 @@ export async function saveScore(formData: unknown): Promise<ScoreSaveResult> {
     .from("scoresheet_submissions")
     .select("status")
     .eq("subject_id", subject_id)
+    .eq("class_id", class_id)
     .eq("term_id", term_id)
     .maybeSingle()
 
@@ -48,15 +61,24 @@ export async function saveScore(formData: unknown): Promise<ScoreSaveResult> {
     .from("scoresheet_config")
     .select("columns, hw_weight, cw_weight, ct_weight, exam_weight")
     .eq("term_id", term_id)
+    .is("class_id", null)
     .maybeSingle()
 
-  const configCols = (config?.columns as any) || {}
-  const weights: AssessmentWeights = {
-    hwWeight: Number(config?.hw_weight ?? configCols.hw_weight ?? configCols.homework_max ?? DEFAULT_WEIGHTS.hwWeight),
-    cwWeight: Number(config?.cw_weight ?? configCols.cw_weight ?? configCols.classwork_max ?? DEFAULT_WEIGHTS.cwWeight),
-    ctWeight: Number(config?.ct_weight ?? configCols.ct_weight ?? configCols.classtest_max ?? DEFAULT_WEIGHTS.ctWeight),
-    examWeight: Number(config?.exam_weight ?? configCols.exam_weight ?? configCols.exam_max ?? DEFAULT_WEIGHTS.examWeight),
-  }
+  const { data: classWeights, error: classWeightsError } = await supabase
+    .from("scoresheet_class_weights")
+    .select("hw_weight, cw_weight, ct_weight, exam_weight")
+    .eq("class_id", class_id)
+    .eq("term_id", term_id)
+    .maybeSingle()
+
+  if (classWeightsError) return { success: false, error: "Failed to load class score weights: " + classWeightsError.message }
+
+  const weights: AssessmentWeights = resolveAssessmentWeights(config, classWeights ? {
+    hwWeight: Number(classWeights.hw_weight),
+    cwWeight: Number(classWeights.cw_weight),
+    ctWeight: Number(classWeights.ct_weight),
+    examWeight: Number(classWeights.exam_weight),
+  } : null)
 
   // Calculate normalized weighted scores
   const calc = calculateFinalGrade(
@@ -192,6 +214,8 @@ export async function submitScoresheet(
 
 export async function updateScoresheetConfigWeights(params: {
   termId: string
+  classId: string
+  subjectId: string
   hwWeight: number
   cwWeight: number
   ctWeight: number
@@ -201,42 +225,73 @@ export async function updateScoresheetConfigWeights(params: {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) return { success: false, error: "Unauthenticated" }
 
-  const { termId, hwWeight, cwWeight, ctWeight, examWeight } = params
+  const parsed = scoresheetWeightSchema.safeParse(params)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0].message }
+  const { termId, classId, subjectId, hwWeight, cwWeight, ctWeight, examWeight } = parsed.data
 
   const validation = validateWeights({ hwWeight, cwWeight, ctWeight, examWeight })
   if (!validation.valid) {
     return { success: false, error: validation.error }
   }
 
-  const { data: ctx } = await supabase.from("school_current_context").select("school_id").limit(1).single()
-  const schoolId = ctx?.school_id ?? "6caa6780-29ba-4e94-93b4-5a450fc7ccbc"
+  const { staff, role } = await getUserRoleAndProfile(session.user.id, session.user.email)
+  const { data: classRow, error: classError } = await supabase
+    .from("classes")
+    .select("id, sort_order, class_teacher_id")
+    .eq("id", classId)
+    .maybeSingle()
 
-  const columnsObj = {
-    hw_weight: hwWeight,
-    cw_weight: cwWeight,
-    ct_weight: ctWeight,
-    exam_weight: examWeight,
-    homework_max: RAW_MAX_SCORES.homework,
-    classwork_max: RAW_MAX_SCORES.classwork,
-    classtest_max: RAW_MAX_SCORES.classtest,
-    exam_max: RAW_MAX_SCORES.exam,
+  if (classError || !classRow) return { success: false, error: "Class not found" }
+
+  let authorized = role === "ADMIN"
+  if (!authorized && role === "TEACHER" && staff) {
+    const { data: assignment } = await supabase
+      .from("subject_teacher_assignments")
+      .select("id")
+      .eq("teacher_id", staff.id)
+      .eq("subject_id", subjectId)
+      .eq("class_id", classId)
+      .maybeSingle()
+    authorized = Boolean(assignment || (
+      classRow.sort_order <= 7 && classRow.class_teacher_id === staff.id
+    ))
   }
 
+  if (!authorized) return { success: false, error: "You are not authorized to adjust weights for this class." }
+
+  const { data: submission } = await supabase
+    .from("scoresheet_submissions")
+    .select("status")
+    .eq("subject_id", subjectId)
+    .eq("class_id", classId)
+    .eq("term_id", termId)
+    .maybeSingle()
+
+  if (submission?.status === "LOCKED") {
+    return { success: false, error: "Scoresheet is locked by administration and its weights cannot be changed." }
+  }
+
+  const { data: ctx, error: contextError } = await supabase
+    .from("school_current_context")
+    .select("school_id, term_id")
+    .limit(1)
+    .single()
+
+  if (contextError || !ctx) return { success: false, error: "School context not found" }
+  if (ctx.term_id !== termId) return { success: false, error: "Weights can only be adjusted for the current term." }
+
   const { error } = await supabase
-    .from("scoresheet_config")
+    .from("scoresheet_class_weights")
     .upsert({
-      school_id: schoolId,
+      school_id: ctx.school_id,
+      class_id: classId,
       term_id: termId,
-      column_count: 4,
-      columns: columnsObj,
-      class_score_max: hwWeight + cwWeight + ctWeight,
-      exam_score_max: examWeight,
       hw_weight: hwWeight,
       cw_weight: cwWeight,
       ct_weight: ctWeight,
       exam_weight: examWeight,
       updated_at: new Date().toISOString(),
-    }, { onConflict: "term_id" })
+    }, { onConflict: "class_id,term_id" })
 
   if (error) return { success: false, error: error.message }
 

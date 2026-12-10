@@ -3,7 +3,7 @@ import { createServerClient } from '@/lib/supabase/server'
 export interface AttendanceSummary {
   days_present: number
   total_days: number
-  pct: number
+  pct: number | null
 }
 
 export function getSectionFromClass(className?: string | null, sortOrder?: number | null): 'preschool' | 'primary' | 'jhs' {
@@ -123,11 +123,12 @@ export async function getBulkAttendanceSummaries(
   // 1. Determine Section
   let section: 'preschool' | 'primary' | 'jhs' = getSectionFromClass(className)
   if (classId && !className) {
-    const { data: cRow } = await supabase
+    const { data: cRow, error } = await supabase
       .from('classes')
       .select('name, sort_order')
       .eq('id', classId)
       .maybeSingle()
+    if (error) throw new Error(`Could not load class for attendance summary: ${error.message}`)
     if (cRow) {
       section = getSectionFromClass(cRow.name, cRow.sort_order)
     }
@@ -136,95 +137,63 @@ export async function getBulkAttendanceSummaries(
   // 2. Dynamically fetch total_school_days configured by admin for this section & term
   let total_days = 0
 
-  const { data: calData } = await supabase
+  const { data: calData, error: calendarError } = await supabase
     .from('school_calendar')
     .select('total_school_days')
     .eq('term_id', termId)
     .eq('section', section)
     .maybeSingle()
+  if (calendarError) throw new Error(`Could not load attendance calendar: ${calendarError.message}`)
 
   if (calData?.total_school_days && calData.total_school_days > 0) {
     total_days = calData.total_school_days
   } else {
     // Check terms table
-    const { data: termData } = await supabase
+    const { data: termData, error: termError } = await supabase
       .from('terms')
       .select('total_school_days')
       .eq('id', termId)
       .maybeSingle()
+    if (termError) throw new Error(`Could not load term attendance days: ${termError.message}`)
 
     if (termData?.total_school_days && termData.total_school_days > 0) {
       total_days = termData.total_school_days
-    } else {
-      // Dynamic fallback: count distinct days recorded in attendance for this term
-      let recQuery = supabase
-        .from('attendance')
-        .select('date')
-        .eq('term_id', termId)
-
-      if (classId) {
-        recQuery = recQuery.eq('class_id', classId)
-      }
-
-      const { data: recordedDays } = await recQuery
-      const uniqueDates = new Set((recordedDays ?? []).map(r => r.date)).size
-      total_days = uniqueDates > 0 ? uniqueDates : 0
     }
   }
 
-  // 3. Query real attendance records (present) for this term
-  const { data: attendanceRows } = await supabase
+  // 3. Query attendance records for this term. Feeding records and fees are not attendance evidence.
+  const { data: attendanceRows, error: attendanceError } = await supabase
     .from('attendance')
-    .select('student_id, status')
+    .select('student_id, status, date')
     .in('student_id', studentIds)
     .eq('term_id', termId)
-    .ilike('status', 'present')
+  if (attendanceError) throw new Error(`Could not load student attendance: ${attendanceError.message}`)
 
-  // 4. Query feeding_daily_log (present / paid / credit / covered)
-  const { data: feedingLogRows } = await supabase
-    .from('feeding_daily_log')
-    .select('student_id, date, status')
-    .in('student_id', studentIds)
-    .neq('status', 'absent')
-
-  // 5. Query feeding_fees records (paid / amount > 0)
-  const { data: feedingFeesRows } = await supabase
-    .from('feeding_fees')
-    .select('student_id, payment_date, amount')
-    .in('student_id', studentIds)
-    .gt('amount', 0)
-
-  const attCounts = new Map<string, number>()
+  const presentDates = new Map<string, Set<string>>()
+  const recordedDates = new Map<string, Set<string>>()
   for (const row of attendanceRows ?? []) {
-    const sid = (row as { student_id: string }).student_id
-    attCounts.set(sid, (attCounts.get(sid) ?? 0) + 1)
+    const sid = row.student_id
+    const date = row.date
+    if (!recordedDates.has(sid)) recordedDates.set(sid, new Set())
+    recordedDates.get(sid)!.add(date)
+    if (row.status?.toLowerCase() === 'present') {
+      if (!presentDates.has(sid)) presentDates.set(sid, new Set())
+      presentDates.get(sid)!.add(date)
+    }
   }
 
-  const feedingLogDates = new Map<string, Set<string>>()
-  for (const row of feedingLogRows ?? []) {
-    const sid = (row as { student_id: string }).student_id
-    const fdate = (row as { date: string }).date
-    if (!feedingLogDates.has(sid)) feedingLogDates.set(sid, new Set())
-    feedingLogDates.get(sid)!.add(fdate)
+  // 4. Assemble attendance summaries
+  if (total_days === 0) {
+    total_days = new Set((attendanceRows ?? []).map(row => row.date)).size
   }
 
-  const feedingFeesDates = new Map<string, Set<string>>()
-  for (const row of feedingFeesRows ?? []) {
-    const sid = (row as { student_id: string }).student_id
-    const pdate = (row as { payment_date: string }).payment_date
-    if (!feedingFeesDates.has(sid)) feedingFeesDates.set(sid, new Set())
-    feedingFeesDates.get(sid)!.add(pdate)
-  }
-
-  // 6. Assemble dynamic results
   for (const sid of studentIds) {
-    const attCount = attCounts.get(sid) ?? 0
-    const logCount = feedingLogDates.get(sid)?.size ?? 0
-    const feesCount = feedingFeesDates.get(sid)?.size ?? 0
-
-    const days_present = Math.max(attCount, logCount, feesCount)
-    const effectiveTotal = Math.max(total_days, days_present)
-    const pct = effectiveTotal > 0 ? Math.round((days_present / effectiveTotal) * 1000) / 10 : 0
+    const days_present = presentDates.get(sid)?.size ?? 0
+    const hasRecords = (recordedDates.get(sid)?.size ?? 0) > 0
+    const effectiveTotal = hasRecords ? Math.max(total_days, days_present) : 0
+    const pct = hasRecords && effectiveTotal > 0
+      ? Math.round((days_present / effectiveTotal) * 1000) / 10
+      : null
 
     result.set(sid, {
       days_present,

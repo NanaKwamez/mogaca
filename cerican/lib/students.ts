@@ -7,6 +7,7 @@ export interface ClassStudent {
   other_names: string | null
   full_name: string | null
   gender?: string | null
+  division?: string | null
   is_active?: boolean
   photo_url?: string | null
   photo_url_new?: string | null
@@ -57,6 +58,7 @@ function normalizeStudent(row: Record<string, any>): ClassStudent {
     other_names: row.other_names ?? null,
     full_name: fullName || null,
     gender: row.gender ?? null,
+    division: row.division ?? null,
     is_active: row.is_active,
     photo_url: row.photo_url ?? null,
     photo_url_new: row.photo_url_new ?? null,
@@ -70,7 +72,7 @@ export async function getClassStudents(
 ): Promise<ClassStudent[]> {
   let query = supabase
     .from("students")
-    .select("id, class_id, student_id_code, surname, first_name, other_names, full_name, gender, is_active, photo_url, photo_url_new")
+    .select("id, class_id, student_id_code, surname, first_name, other_names, full_name, gender, division, is_active, photo_url, photo_url_new")
     .eq("class_id", classId)
 
   if (options.activeOnly !== false) {

@@ -20,49 +20,36 @@ export async function pickVariant(
 ): Promise<VariantPickResult> {
   const supabase = createServerClient()
 
-  // Fetch all active variants for this pattern + remark type
-  // Try gender-specific first, fall back to 'Any'
   const genderOptions = gender === "Any" ? ["Any"] : [gender, "Any"]
-
+  const divisionOptions = division ? [division, null] : [null]
   let templates: { id: string; variant_text: string; variant_index: number; template_version: number; gender: string; division: string | null }[] = []
 
   for (const g of genderOptions) {
-    const query = supabase
-      .from("remark_templates")
-      .select("id, variant_text, variant_index, template_version, gender, division")
-      .eq("pattern_key", patternKey)
-      .eq("clause_slot", clauseSlot)
-      .eq("remark_type", remarkType)
-      .eq("is_active", true)
-      .eq("gender", g)
+    for (const selectedDivision of divisionOptions) {
+      let query = supabase
+        .from("remark_templates")
+        .select("id, variant_text, variant_index, template_version, gender, division")
+        .eq("pattern_key", patternKey)
+        .eq("clause_slot", clauseSlot)
+        .eq("remark_type", remarkType)
+        .eq("is_active", true)
+        .eq("gender", g)
+      query = selectedDivision
+        ? query.eq("division", selectedDivision)
+        : query.is("division", null)
 
-    if (division) {
-      query.or(`division.eq.${division},division.is.null`)
+      const { data, error } = await query.order("variant_index")
+      if (error) return { success: false, error: `Could not load remark templates: ${error.message}` }
+      if (data?.length) {
+        templates = data
+        break
+      }
     }
-
-    const { data } = await query.order("variant_index")
-    if (data && data.length > 0) {
-      templates = data
-      break
-    }
+    if (templates.length) break
   }
 
   if (templates.length === 0) {
-    // Fallback: try Any gender, no division filter
-    const { data: fallback } = await supabase
-      .from("remark_templates")
-      .select("id, variant_text, variant_index, template_version, gender, division")
-      .eq("pattern_key", patternKey)
-      .eq("clause_slot", clauseSlot)
-      .eq("remark_type", remarkType)
-      .eq("is_active", true)
-      .eq("gender", "Any")
-      .order("variant_index")
-
-    if (!fallback || fallback.length === 0) {
-      return { success: false, error: `No remark template found for pattern "${patternKey}" (${remarkType}, ${gender}, slot: ${clauseSlot}). Add templates to seed data.` }
-    }
-    templates = fallback
+    return { success: false, error: `No active template found for pattern "${patternKey}" (${remarkType}, ${gender}, slot: ${clauseSlot}).` }
   }
 
   // If a preferredVariantIndex is provided, use it (modulo length)

@@ -63,10 +63,12 @@ export async function checkReportReadiness(
       const s = attMap.get(sid)
       if (!s || s.total_days === 0) {
         attendanceCompleteness.no_records++
-      } else if (s.pct >= 80) {
+      } else if (s.pct !== null && s.pct >= 80) {
         attendanceCompleteness.above_80_pct++
-      } else {
+      } else if (s.pct !== null) {
         attendanceCompleteness.below_80_pct++
+      } else {
+        attendanceCompleteness.no_records++
       }
     }
   }
@@ -184,22 +186,34 @@ export async function checkReportReadiness(
     detail: (attendanceCount ?? 0) === 0 ? "No attendance logs recorded this term." : `${attendanceCount} attendance logs.`,
   })
 
-  // 6. Remarks status
-  const { data: remarks } = await supabase
-    .from("remark_generation_log")
-    .select("status")
+  // 6. Remarks status: persisted generation operates on student_reports; print remarks are transient.
+  const { data: reportRows, error: reportsError } = await supabase
+    .from("student_reports")
+    .select("id")
     .eq("class_id", classId)
     .eq("term_id", termId)
+  if (reportsError) throw new Error(`Could not load reports for remark readiness: ${reportsError.message}`)
 
-  const remarksCount = remarks?.length ?? 0
-  const approvedCount = (remarks ?? []).filter((r: { status: string }) => r.status === "APPROVED").length
-
-  let remarkStatus: "ok" | "warning" | "blocking" = "ok"
-  let remarkDetail = "Dynamic remarks engine active (generates on print preview)."
-
-  if (remarksCount > 0) {
-    remarkDetail = `${approvedCount} of ${remarksCount} remarks approved.`
+  const reportIds = (reportRows ?? []).map((report: { id: string }) => report.id)
+  let remarks: { status: string }[] = []
+  if (reportIds.length > 0) {
+    const { data, error } = await supabase
+      .from("remark_generation_log")
+      .select("status")
+      .in("student_report_id", reportIds)
+    if (error) throw new Error(`Could not load generated remarks: ${error.message}`)
+    remarks = data ?? []
   }
+
+  const approvedCount = remarks.filter(remark => remark.status === "APPROVED").length
+  const remarkStatus: "ok" | "warning" = remarks.length > 0 && approvedCount === remarks.length
+    ? "ok"
+    : "warning"
+  const remarkDetail = reportIds.length === 0
+    ? "No student report records exist for this class and term. Print-preview remarks are generated temporarily and are not saved to the remark log."
+    : remarks.length === 0
+      ? `${reportIds.length} report record(s) exist, but no remarks have been generated or saved yet.`
+      : `${approvedCount} of ${remarks.length} generated remarks approved.`
 
   checks.push({
     key: "remarks",

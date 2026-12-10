@@ -9,6 +9,7 @@ export interface BatchSummary {
   generated: number
   skipped_already_generated_or_approved: number
   manual_review_required: number
+  message?: string
   errors: { student_report_id: string; error: string }[]
 }
 
@@ -23,18 +24,22 @@ export async function generateRemarksForClassTerm(classId: string, termId: strin
     .eq('class_id', classId)
     .eq('term_id', termId)
 
-  if (fetchErr) throw new Error(fetchErr.message)
-  if (!reports || reports.length === 0) return summary
+  if (fetchErr) throw new Error(`Could not load student report records: ${fetchErr.message}`)
+  if (!reports || reports.length === 0) {
+    summary.message = "No student_reports records exist for this class and term. Reports must be created before the persisted remark engine can process them."
+    return summary
+  }
 
   summary.total = reports.length
 
   for (const r of reports) {
     try {
       // For idempotency: check existing generation log for this report and remark types
-      const { data: existingLogs } = await supabase
+      const { data: existingLogs, error: logsErr } = await supabase
         .from('remark_generation_log')
         .select('*')
         .eq('student_report_id', r.id)
+      if (logsErr) throw new Error(`Could not load existing remarks: ${logsErr.message}`)
 
       // If there is any APPROVED remark for either type, skip generation for that type
       const hasApproved = existingLogs && existingLogs.some((l: any) => l.status === 'APPROVED')
@@ -44,11 +49,12 @@ export async function generateRemarksForClassTerm(classId: string, termId: strin
       }
 
       // Load student record to build a richer profile for rendering
-      const { data: student } = await supabase
+      const { data: student, error: studentErr } = await supabase
         .from('students')
         .select('first_name, gender, division')
         .eq('id', r.student_id)
         .single()
+      if (studentErr || !student) throw new Error(`Could not load student profile${studentErr ? `: ${studentErr.message}` : "."}`)
 
       // Build a minimal profile expected by generateRemark
       const profile = {
@@ -79,6 +85,14 @@ export async function generateRemarksForClassTerm(classId: string, termId: strin
 
         const result = await generateRemark(profile as any, t, termId)
         if (result.status === 'GENERATED') {
+          if (!result.primaryKey || !result.remark) {
+            summary.manual_review_required += 1
+            summary.errors.push({
+              student_report_id: r.id,
+              error: "No supported pattern and rendered remark were produced; nothing was saved.",
+            })
+            continue
+          }
           // Insert into remark_generation_log
           const { error: insErr } = await supabase.from('remark_generation_log').insert([
             {
@@ -107,20 +121,10 @@ export async function generateRemarksForClassTerm(classId: string, termId: strin
           }
         } else if (result.status === 'MANUAL_REVIEW_REQUIRED') {
           summary.manual_review_required += 1
-          // Log the manual review required state
-          await supabase.from('remark_generation_log').insert([
-            {
-              student_report_id: r.id,
-              remark_type: t,
-              primary_pattern_key: result.primaryKey ?? null,
-              secondary_pattern_key: result.secondaryKey ?? null,
-              generated_text: result.remark ?? null,
-              status: 'MANUAL_REVIEW_REQUIRED',
-              source: 'SYSTEM_GENERATED',
-              was_edited: false,
-              generated_by: generatedBy,
-            },
-          ])
+          summary.errors.push({
+            student_report_id: r.id,
+            error: `${result.reason ?? "Manual review required"} No generated text was saved.`,
+          })
         }
       }
     } catch (err: any) {

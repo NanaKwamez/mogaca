@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import { createServerClient } from "@/lib/supabase/server"
 import { ReportCard, StudentReportData, SubjectScoreItem } from "@/components/admin/ReportCard"
 import { PrintButton } from "@/components/ui/PrintButton"
-import { generateScoreBasedRemarks } from "@/lib/remarks/scoreRemark"
+import { generateScoreBasedRemarks, loadRemarkContext } from "@/lib/remarks/scoreRemark"
 import { getBulkAttendanceSummaries, getSectionFromClass } from "@/lib/attendance/service"
 import { getClassStudents } from "@/lib/students"
 import { calculateAggregate } from "@/lib/scoring/aggregate"
@@ -19,11 +19,15 @@ export default async function PrintReportCardsPage({
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) redirect("/login")
 
-  const { data: ctx } = await supabase
+  const { data: ctx, error: contextError } = await supabase
     .from("school_current_context")
     .select("term_id, terms(id, term_number, academic_years(label))")
     .limit(1)
-    .single()
+    .maybeSingle()
+  if (contextError) {
+    console.error("Could not load the current school term:", contextError.message)
+    throw new Error("Could not load the current school term.")
+  }
 
   const selectedTermId = term_id ?? ctx?.term_id ?? ""
   if (!class_id || !selectedTermId) {
@@ -40,28 +44,44 @@ export default async function PrintReportCardsPage({
 
   // ── Parallel fetches ──────────────────────────────────────────────────────
   const [
-    { data: classRow },
-    { data: termRow },
-    { data: schoolRow },
-    { data: calendarRows }
+    classResult,
+    termResult,
+    schoolResult,
+    calendarResult,
   ] = await Promise.all([
     supabase.from("classes").select("id, name, sort_order").eq("id", class_id).single(),
     supabase.from("terms").select("id, term_number, total_school_days, vacation_date, reopening_date, academic_years(label)").eq("id", selectedTermId).single(),
     supabase.from("schools").select("name, motto, email, phone, address").limit(1).maybeSingle(),
     supabase.from("school_calendar").select("*").eq("term_id", selectedTermId)
   ])
+  for (const [label, result] of [
+    ["class", classResult],
+    ["term", termResult],
+    ["school", schoolResult],
+    ["school calendar", calendarResult],
+  ] as const) {
+    if (result.error) {
+      console.error(`Could not load ${label} data for report cards:`, result.error.message)
+      throw new Error(`Could not load ${label} data for report cards.`)
+    }
+  }
+  const classRow = classResult.data
+  const termRow = termResult.data
+  const schoolRow = schoolResult.data
+  const calendarRows = calendarResult.data
+  if (!classRow || !termRow) throw new Error("The selected class or term no longer exists.")
 
-  const className = classRow?.name ?? "Class"
-  const termNumber = termRow?.term_number ?? 1
-  const academicYearLabel = (termRow as any)?.academic_years?.label ?? "2025/2026"
+  const className = classRow.name
+  const termNumber = termRow.term_number ?? 1
+  const academicYearLabel = (termRow as any).academic_years?.label ?? "2025/2026"
   const termName = `${academicYearLabel} · Term ${termNumber}`
 
   // Match calendar section specifically to this class (preschool, primary, jhs)
-  const classSection = getSectionFromClass(className, classRow?.sort_order)
+  const classSection = getSectionFromClass(className, classRow.sort_order)
   const calendar = calendarRows?.find((r: any) => r.section === classSection) || calendarRows?.[0] || null
 
-  const vacationDateVal = calendar?.vacation_date || (termRow as any)?.vacation_date
-  const reopeningDateVal = calendar?.reopening_date || (termRow as any)?.reopening_date
+  const vacationDateVal = calendar?.vacation_date || (termRow as any).vacation_date
+  const reopeningDateVal = calendar?.reopening_date || (termRow as any).reopening_date
 
   const vacationDateStr = vacationDateVal
     ? new Date(vacationDateVal).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })
@@ -94,11 +114,15 @@ export default async function PrintReportCardsPage({
     : allClassStudents
 
   // ── Subjects (with is_core flag) ──────────────────────────────────────────
-  const { data: subjects } = await supabase
+  const { data: subjects, error: subjectsError } = await supabase
     .from("subjects")
     .select("id, name, code, display_order, is_core")
     .eq("class_id", class_id)
     .order("display_order")
+  if (subjectsError) {
+    console.error("Could not load report-card subjects:", subjectsError.message)
+    throw new Error("Could not load report-card subjects.")
+  }
 
   const subjectList = (subjects ?? []) as { id: string; name: string; code: string | null; display_order: number; is_core: boolean }[]
   const allStudentIds = allClassStudents.map(s => s.id)
@@ -107,26 +131,30 @@ export default async function PrintReportCardsPage({
   // ── Fetch Scores for ALL Class Students to compute true Class Rank & Average
   const scoresMap = new Map<string, any>()
   if (allStudentIds.length > 0 && subjectIds.length > 0) {
-    const { data: scoreRows } = await supabase
+    const { data: scoreRows, error: scoresError } = await supabase
       .from("scores")
       .select("student_id, subject_id, class_score, exam_score, total_score, grade, position, subject_remark")
       .eq("term_id", selectedTermId)
       .in("student_id", allStudentIds)
       .in("subject_id", subjectIds)
+    if (scoresError) {
+      console.error("Could not load report-card scores:", scoresError.message)
+      throw new Error("Could not load report-card scores.")
+    }
 
     for (const sc of scoreRows ?? []) {
       scoresMap.set(`${sc.student_id}::${sc.subject_id}`, sc)
     }
   }
 
-  // ── Dynamic Attendance Service ────────────────────────────────────────────
-  // Reads real attendance table records (present), feeding logs, and section calendar days
+  // ── Attendance and remark data ────────────────────────────────────────────
   const attendanceSummaries = await getBulkAttendanceSummaries(
     allStudentIds,
     selectedTermId,
     class_id,
     className
   )
+  const remarkContext = await loadRemarkContext(className)
 
   // ── Compute per-student totals and raw scores across entire class ──────────
   const studentTotals: { studentId: string; rawScore: number; count: number; avg: number }[] = []
@@ -197,22 +225,21 @@ export default async function PrintReportCardsPage({
       const attSummary = attendanceSummaries.get(stu.id)
       const presentDays = attSummary?.days_present ?? 0
       const totalDays = attSummary?.total_days ?? 0
-      const attendancePct = attSummary?.pct ?? (totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : null)
+      const attendancePct = attSummary?.pct ?? null
 
       // Dynamic Remark Engine matching score rules & templates
-      const remarkDetails = await generateScoreBasedRemarks(
+      const remarkDetails = generateScoreBasedRemarks(
+        remarkContext,
         stu.id,
-        stu.first_name,
+        stu.full_name ?? stu.first_name,
         stu.gender ?? "Other",
-        className,
         studentSubjects.map(s => ({
           subject_name: s.subject_name,
           total_score: s.total_score ?? null,
           grade: s.grade ?? null,
         })),
         attendancePct,
-        numberOnRoll,
-        rank
+        stu.division ?? null
       )
 
       return {
@@ -244,10 +271,12 @@ export default async function PrintReportCardsPage({
         totalStudentsInClass: numberOnRoll, // DYNAMIC NUMBER ON ROLL
         attendancePresent: presentDays,
         attendanceTotal: totalDays > 0 ? totalDays : "—",
-        conduct: remarkDetails.conduct,
-        interest: remarkDetails.interest,
-        teacherRemark: remarkDetails.teacherRemark,
-        headmasterRemark: remarkDetails.headmasterRemark,
+        conduct: remarkDetails.conduct ?? undefined,
+        topScoringSubject: remarkDetails.topScoringSubject ?? undefined,
+        teacherRemark: remarkDetails.teacherRemark ?? undefined,
+        headmasterRemark: remarkDetails.headmasterRemark ?? undefined,
+        remarkStatus: remarkDetails.status,
+        remarkNote: remarkDetails.reason ?? undefined,
       }
     })
   )

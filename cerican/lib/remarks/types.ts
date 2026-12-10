@@ -8,6 +8,7 @@ export interface RemarkTemplateRecord {
   gender: string
   tone: string
   division: string | null
+  is_active?: boolean
   variant_index: number
   variant_text: string
   template_version: number

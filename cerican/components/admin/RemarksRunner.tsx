@@ -17,10 +17,14 @@ export default function RemarksRunner() {
     const supabase = createClient()
 
     const fetchClasses = async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('classes')
         .select('id, name')
         .order('sort_order', { ascending: true })
+      if (error) {
+        setError(`Could not load classes: ${error.message}`)
+        return
+      }
       if (data) {
         setClasses(data)
         if (data.length > 0) setClassId(data[0].id)
@@ -28,11 +32,15 @@ export default function RemarksRunner() {
     }
 
     const fetchTerms = async () => {
-      const { data: ctx } = await supabase
+      const { data: ctx, error: contextError } = await supabase
         .from('school_current_context')
         .select('academic_year_id, term_id')
         .limit(1)
         .maybeSingle()
+      if (contextError) {
+        setError(`Could not load the current school term: ${contextError.message}`)
+        return
+      }
 
       let query = supabase
         .from('terms')
@@ -42,7 +50,11 @@ export default function RemarksRunner() {
         query = query.eq('academic_year_id', ctx.academic_year_id)
       }
 
-      const { data } = await query
+      const { data, error } = await query
+      if (error) {
+        setError(`Could not load terms: ${error.message}`)
+        return
+      }
       if (data) {
         setTerms(data.map(t => ({
           id: t.id,
@@ -133,12 +145,20 @@ export default function RemarksRunner() {
         <div className="bg-white border border-border rounded-xl p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-slate-900 text-base">Generation Result for {selectedClass}</h3>
-            <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full">✓ Completed</span>
+            <span className={`text-xs font-bold px-3 py-1 rounded-full ${result.total === 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+              {result.total === 0 ? 'No reports to process' : '✓ Completed'}
+            </span>
           </div>
+
+          {result.message && (
+            <p className="p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded-md text-sm">
+              {result.message}
+            </p>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-lg border border-slate-200 text-center">
             <div>
-              <span className="text-xs text-slate-500 font-medium block">Total Enrolled</span>
+              <span className="text-xs text-slate-500 font-medium block">Report Records</span>
               <span className="text-xl font-bold text-slate-900 font-mono">{result.total ?? 0}</span>
             </div>
             <div>
@@ -154,6 +174,19 @@ export default function RemarksRunner() {
               <span className="text-xl font-bold text-amber-600 font-mono">{result.manual_review_required ?? 0}</span>
             </div>
           </div>
+
+          {result.errors?.length > 0 && (
+            <div className="p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded-md text-sm">
+              <p className="font-semibold mb-1">Items needing attention</p>
+              <ul className="list-disc pl-5">
+                {result.errors.map((item: { student_report_id: string; error: string }, index: number) => (
+                  <li key={`${item.student_report_id}-${index}`}>
+                    {item.student_report_id}: {item.error}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <Link

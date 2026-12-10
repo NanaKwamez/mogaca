@@ -65,7 +65,7 @@ export async function generateReportsForClassTerm(classId: string, termId: strin
         }
       }
 
-      const att = attendanceMap.get(r.student_id) ?? { days_present: 0, total_days: 0, pct: 0 }
+      const att = attendanceMap.get(r.student_id) ?? { days_present: 0, total_days: 0, pct: null }
 
       const { error: updateErr } = await supabase
         .from('student_reports')

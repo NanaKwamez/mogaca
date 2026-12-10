@@ -50,9 +50,11 @@ export interface StudentReportData {
   attendanceTotal: number | string
   promotedTo?: string
   conduct?: string
-  interest?: string
+  topScoringSubject?: string
   teacherRemark?: string
   headmasterRemark?: string
+  remarkStatus?: "READY" | "PENDING_REVIEW"
+  remarkNote?: string
 }
 
 export function ReportCard({ data }: { data: StudentReportData }) {
@@ -76,10 +78,12 @@ export function ReportCard({ data }: { data: StudentReportData }) {
     attendancePresent,
     attendanceTotal,
     promotedTo,
-    conduct = "SATISFACTORY",
-    interest = "NUMERACY & SCIENCE",
-    teacherRemark = "REMARKABLE. KEEP IT UP",
-    headmasterRemark = "COMMENDABLE PERFORMANCE",
+    conduct = "TEACHER ASSESSMENT REQUIRED",
+    topScoringSubject = "—",
+    teacherRemark = "PENDING REVIEW",
+    headmasterRemark = "PENDING REVIEW",
+    remarkStatus = "PENDING_REVIEW",
+    remarkNote,
   } = data
 
   const [photoUrl, setPhotoUrl] = useState<string | null>(student?.photo_url || null)
@@ -355,9 +359,15 @@ export function ReportCard({ data }: { data: StudentReportData }) {
               CONDUCT: <span className="font-semibold text-xs ml-1 text-slate-800">{conduct}</span>
             </div>
             <div className="p-1.5 font-bold uppercase text-xs">
-              INTEREST: <span className="font-semibold text-xs ml-1 text-slate-800">{interest}</span>
+              TOP-SCORING SUBJECT: <span className="font-semibold text-xs ml-1 text-slate-800">{topScoringSubject}</span>
             </div>
           </div>
+
+          {remarkStatus === "PENDING_REVIEW" && (
+            <p className="border-b border-slate-900 px-1.5 py-1 text-[10px] font-semibold text-amber-800">
+              REMARK STATUS: PENDING REVIEW{remarkNote ? ` — ${remarkNote}` : ""}
+            </p>
+          )}
 
           <div className="grid grid-cols-2 divide-x-2 divide-slate-900 border-b-2 border-slate-900">
             <div className="p-1.5 font-bold uppercase min-h-[32px] text-xs">

@@ -74,7 +74,7 @@ export async function generateRemark(
     // Pick primary template deterministically
     const primaryTemplates = await fetchTemplatesForPattern(primaryKey, 'primary', remarkType, profile.gender, profile.division ?? null)
     if (!primaryTemplates || primaryTemplates.length === 0) {
-      return { status: 'MANUAL_REVIEW_REQUIRED', reason: `No templates for primary pattern ${primaryKey}` }
+      return { status: 'MANUAL_REVIEW_REQUIRED', reason: `No ${remarkType} templates for primary pattern ${primaryKey}` }
     }
 
     const primaryPick = await pickVariant(primaryKey, 'primary', remarkType, profile.gender, profile.division ?? null, profile.id, options?.primaryVariantIndex)

@@ -3,7 +3,7 @@
 import { createServerClient } from "@/lib/supabase/server"
 import { computeGrade, GES_STANDARD_BANDS } from "@/lib/scoring/grades"
 import { recomputeSubjectPositions } from "@/lib/scoring/positions"
-import { calculateFinalGrade, RAW_MAX_SCORES, resolveAssessmentWeights, validateWeights, AssessmentWeights } from "@/lib/scoring/weighted"
+import { calculateFinalGrade, getClassAssessmentWeights, RAW_MAX_SCORES, resolveAssessmentWeights, validateWeights, AssessmentWeights, DEFAULT_WEIGHTS } from "@/lib/scoring/weighted"
 import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { z } from "zod"
 
@@ -64,24 +64,10 @@ export async function saveScore(formData: unknown): Promise<ScoreSaveResult> {
     .is("class_id", null)
     .maybeSingle()
 
-  const { data: classWeights, error: classWeightsError } = await supabase
-    .from("scoresheet_class_weights")
-    .select("hw_weight, cw_weight, ct_weight, exam_weight")
-    .eq("class_id", class_id)
-    .eq("term_id", term_id)
-    .maybeSingle()
-
-  const classWeightsTableMissing = classWeightsError?.code === "PGRST205" || classWeightsError?.code === "42P01"
-  if (classWeightsError && !classWeightsTableMissing) {
-    return { success: false, error: "Failed to load class score weights: " + classWeightsError.message }
-  }
-
-  const weights: AssessmentWeights = resolveAssessmentWeights(config, classWeights ? {
-    hwWeight: Number(classWeights.hw_weight),
-    cwWeight: Number(classWeights.cw_weight),
-    ctWeight: Number(classWeights.ct_weight),
-    examWeight: Number(classWeights.exam_weight),
-  } : null)
+  const weights: AssessmentWeights = resolveAssessmentWeights(
+    config,
+    getClassAssessmentWeights(config, class_id)
+  )
 
   // Calculate normalized weighted scores
   const calc = calculateFinalGrade(
@@ -283,25 +269,68 @@ export async function updateScoresheetConfigWeights(params: {
   if (contextError || !ctx) return { success: false, error: "School context not found" }
   if (ctx.term_id !== termId) return { success: false, error: "Weights can only be adjusted for the current term." }
 
-  const { error } = await supabase
-    .from("scoresheet_class_weights")
-    .upsert({
-      school_id: ctx.school_id,
-      class_id: classId,
-      term_id: termId,
-      hw_weight: hwWeight,
-      cw_weight: cwWeight,
-      ct_weight: ctWeight,
-      exam_weight: examWeight,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "class_id,term_id" })
+  const { data: config, error: configError } = await supabase
+    .from("scoresheet_config")
+    .select("id, columns, hw_weight, cw_weight, ct_weight, exam_weight")
+    .eq("term_id", termId)
+    .is("class_id", null)
+    .maybeSingle()
 
-  if (error) {
-    if (error.code === "PGRST205" || error.code === "42P01") {
-      return { success: false, error: "Class-specific weight storage is unavailable. Apply migration 020, then try again." }
-    }
-    return { success: false, error: error.message }
+  if (configError) return { success: false, error: "Failed to load score configuration: " + configError.message }
+
+  const columns = config?.columns && typeof config.columns === "object" && !Array.isArray(config.columns)
+    ? config.columns as Record<string, unknown>
+    : {}
+  const existingClassWeights = columns.class_weights &&
+    typeof columns.class_weights === "object" &&
+    !Array.isArray(columns.class_weights)
+    ? columns.class_weights as Record<string, unknown>
+    : {}
+  const nextColumns = {
+    ...columns,
+    class_weights: {
+      ...existingClassWeights,
+      [classId]: {
+        hw_weight: hwWeight,
+        cw_weight: cwWeight,
+        ct_weight: ctWeight,
+        exam_weight: examWeight,
+      },
+    },
   }
+
+  const { error } = config
+    ? await supabase
+        .from("scoresheet_config")
+        .update({ columns: nextColumns, updated_at: new Date().toISOString() })
+        .eq("id", config.id)
+    : await supabase
+        .from("scoresheet_config")
+        .upsert({
+          school_id: ctx.school_id,
+          term_id: termId,
+          column_count: 4,
+          columns: {
+            hw_weight: DEFAULT_WEIGHTS.hwWeight,
+            cw_weight: DEFAULT_WEIGHTS.cwWeight,
+            ct_weight: DEFAULT_WEIGHTS.ctWeight,
+            exam_weight: DEFAULT_WEIGHTS.examWeight,
+            homework_max: RAW_MAX_SCORES.homework,
+            classwork_max: RAW_MAX_SCORES.classwork,
+            classtest_max: RAW_MAX_SCORES.classtest,
+            exam_max: RAW_MAX_SCORES.exam,
+            ...nextColumns,
+          },
+          class_score_max: DEFAULT_WEIGHTS.hwWeight + DEFAULT_WEIGHTS.cwWeight + DEFAULT_WEIGHTS.ctWeight,
+          exam_score_max: DEFAULT_WEIGHTS.examWeight,
+          hw_weight: DEFAULT_WEIGHTS.hwWeight,
+          cw_weight: DEFAULT_WEIGHTS.cwWeight,
+          ct_weight: DEFAULT_WEIGHTS.ctWeight,
+          exam_weight: DEFAULT_WEIGHTS.examWeight,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "term_id" })
+
+  if (error) return { success: false, error: error.message }
 
   return { success: true }
 }

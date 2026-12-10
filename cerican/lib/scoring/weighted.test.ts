@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   DEFAULT_WEIGHTS,
+  getClassAssessmentWeights,
   resolveAssessmentWeights,
   validateWeights,
 } from "./weighted.js"
@@ -18,6 +19,25 @@ test("a class override takes precedence over term weights", () => {
     ),
     { hwWeight: 5, cwWeight: 15, ctWeight: 30, examWeight: 50 }
   )
+})
+
+test("class overrides stay isolated from other classes", () => {
+  const config = {
+    columns: {
+      class_weights: {
+        "class-a": { hw_weight: 5, cw_weight: 15, ct_weight: 30, exam_weight: 50 },
+      },
+    },
+  }
+
+  assert.deepEqual(getClassAssessmentWeights(config, "class-a"), {
+    hwWeight: 5,
+    cwWeight: 15,
+    ctWeight: 30,
+    examWeight: 50,
+  })
+  assert.equal(getClassAssessmentWeights(config, "class-b"), null)
+  assert.deepEqual(resolveAssessmentWeights(config, getClassAssessmentWeights(config, "class-b")), DEFAULT_WEIGHTS)
 })
 
 test("term weights remain the fallback when there is no class override", () => {

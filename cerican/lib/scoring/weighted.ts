@@ -34,14 +34,36 @@ export const DEFAULT_WEIGHTS: AssessmentWeights = {
   examWeight: 50,
 }
 
+type WeightConfiguration = {
+  columns?: Record<string, unknown> | null
+  hw_weight?: number | null
+  cw_weight?: number | null
+  ct_weight?: number | null
+  exam_weight?: number | null
+} | null
+
+export function getClassAssessmentWeights(
+  config: WeightConfiguration,
+  classId: string
+): AssessmentWeights | null {
+  const overrides = config?.columns?.class_weights
+  if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) return null
+
+  const value = (overrides as Record<string, unknown>)[classId]
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+
+  const weights = value as Record<string, unknown>
+  const hwWeight = Number(weights.hw_weight)
+  const cwWeight = Number(weights.cw_weight)
+  const ctWeight = Number(weights.ct_weight)
+  const examWeight = Number(weights.exam_weight)
+  if (![hwWeight, cwWeight, ctWeight, examWeight].every(Number.isFinite)) return null
+
+  return { hwWeight, cwWeight, ctWeight, examWeight }
+}
+
 export function resolveAssessmentWeights(
-  config: {
-    columns?: Record<string, number | null> | null
-    hw_weight?: number | null
-    cw_weight?: number | null
-    ct_weight?: number | null
-    exam_weight?: number | null
-  } | null,
+  config: WeightConfiguration,
   classOverride?: AssessmentWeights | null
 ): AssessmentWeights {
   const columns = config?.columns ?? {}

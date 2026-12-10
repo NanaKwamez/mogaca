@@ -2,7 +2,7 @@ import { redirect } from "next/navigation"
 import { createServerClient } from "@/lib/supabase/server"
 import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { ScoreEntryList } from "@/components/teacher/ScoreEntryList"
-import { resolveAssessmentWeights } from "@/lib/scoring/weighted"
+import { getClassAssessmentWeights, resolveAssessmentWeights } from "@/lib/scoring/weighted"
 import { getClassStudents } from "@/lib/students"
 
 export default async function TeacherScoreEntryPage({
@@ -75,25 +75,7 @@ export default async function TeacherScoreEntryPage({
     .is("class_id", null)
     .maybeSingle()
 
-  const { data: classWeights, error: classWeightsError } = await supabase
-    .from("scoresheet_class_weights")
-    .select("hw_weight, cw_weight, ct_weight, exam_weight")
-    .eq("class_id", params.classId)
-    .eq("term_id", ctx.term_id)
-    .maybeSingle()
-
-  const weightConfigWarning = classWeightsError
-    ? classWeightsError.code === "PGRST205" || classWeightsError.code === "42P01"
-      ? "Class-specific weights are unavailable until migration 020 is applied. Existing weights and defaults are still in use."
-      : "Class-specific weights could not be loaded. Existing weights and defaults are still in use."
-    : undefined
-
-  const weights = resolveAssessmentWeights(config, classWeights ? {
-    hwWeight: Number(classWeights.hw_weight),
-    cwWeight: Number(classWeights.cw_weight),
-    ctWeight: Number(classWeights.ct_weight),
-    examWeight: Number(classWeights.exam_weight),
-  } : null)
+  const weights = resolveAssessmentWeights(config, getClassAssessmentWeights(config, params.classId))
 
   const students = await getClassStudents(supabase, params.classId)
   const studentIds = students.map((s) => s.id)
@@ -182,7 +164,6 @@ export default async function TeacherScoreEntryPage({
         cwWeight={weights.cwWeight}
         ctWeight={weights.ctWeight}
         examWeight={weights.examWeight}
-        weightConfigWarning={weightConfigWarning}
         submissionStatus={submission?.status ?? "DRAFT"}
         subjectName={subjectRow?.name ?? "—"}
         className={classRow?.name ?? "—"}

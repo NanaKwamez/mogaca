@@ -71,7 +71,10 @@ export async function saveScore(formData: unknown): Promise<ScoreSaveResult> {
     .eq("term_id", term_id)
     .maybeSingle()
 
-  if (classWeightsError) return { success: false, error: "Failed to load class score weights: " + classWeightsError.message }
+  const classWeightsTableMissing = classWeightsError?.code === "PGRST205" || classWeightsError?.code === "42P01"
+  if (classWeightsError && !classWeightsTableMissing) {
+    return { success: false, error: "Failed to load class score weights: " + classWeightsError.message }
+  }
 
   const weights: AssessmentWeights = resolveAssessmentWeights(config, classWeights ? {
     hwWeight: Number(classWeights.hw_weight),
@@ -293,7 +296,12 @@ export async function updateScoresheetConfigWeights(params: {
       updated_at: new Date().toISOString(),
     }, { onConflict: "class_id,term_id" })
 
-  if (error) return { success: false, error: error.message }
+  if (error) {
+    if (error.code === "PGRST205" || error.code === "42P01") {
+      return { success: false, error: "Class-specific weight storage is unavailable. Apply migration 020, then try again." }
+    }
+    return { success: false, error: error.message }
+  }
 
   return { success: true }
 }

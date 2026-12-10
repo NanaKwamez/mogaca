@@ -82,7 +82,11 @@ export default async function TeacherScoreEntryPage({
     .eq("term_id", ctx.term_id)
     .maybeSingle()
 
-  if (classWeightsError) throw new Error(`Failed to load class score weights: ${classWeightsError.message}`)
+  const weightConfigWarning = classWeightsError
+    ? classWeightsError.code === "PGRST205" || classWeightsError.code === "42P01"
+      ? "Class-specific weights are unavailable until migration 020 is applied. Existing weights and defaults are still in use."
+      : "Class-specific weights could not be loaded. Existing weights and defaults are still in use."
+    : undefined
 
   const weights = resolveAssessmentWeights(config, classWeights ? {
     hwWeight: Number(classWeights.hw_weight),
@@ -178,6 +182,7 @@ export default async function TeacherScoreEntryPage({
         cwWeight={weights.cwWeight}
         ctWeight={weights.ctWeight}
         examWeight={weights.examWeight}
+        weightConfigWarning={weightConfigWarning}
         submissionStatus={submission?.status ?? "DRAFT"}
         subjectName={subjectRow?.name ?? "—"}
         className={classRow?.name ?? "—"}

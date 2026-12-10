@@ -28,6 +28,7 @@ interface ScoreEntryListProps {
   cwWeight?: number
   ctWeight?: number
   examWeight?: number
+  weightConfigWarning?: string
   submissionStatus: string
   subjectName: string
   className: string
@@ -55,6 +56,7 @@ export function ScoreEntryList({
   cwWeight: initCwWeight = DEFAULT_WEIGHTS.cwWeight,
   ctWeight: initCtWeight = DEFAULT_WEIGHTS.ctWeight,
   examWeight: initExamWeight = DEFAULT_WEIGHTS.examWeight,
+  weightConfigWarning,
   submissionStatus,
   subjectName,
   className,
@@ -254,7 +256,7 @@ export function ScoreEntryList({
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          {!isLocked && (
+          {!isLocked && !weightConfigWarning && (
             <Button
               variant="secondary"
               onClick={() => setShowAdjuster(!showAdjuster)}
@@ -282,6 +284,12 @@ export function ScoreEntryList({
           )}
         </div>
       </div>
+
+      {weightConfigWarning && (
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          {weightConfigWarning}
+        </p>
+      )}
 
       {/* Weighted Grading Adjuster Component */}
       {showAdjuster && !isLocked && (

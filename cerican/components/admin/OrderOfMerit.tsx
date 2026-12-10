@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { PrintButton } from '@/components/ui/PrintButton'
 import { getClassStudents } from '@/lib/students'
+import { formatScore } from '@/lib/scoring/format'
 
 interface MeritStudent {
   rank: number
@@ -104,7 +105,7 @@ export default function OrderOfMerit() {
 
       const list: MeritStudent[] = studentList.map(stu => {
         const stat = scoresByStudent.get(stu.id) ?? { sum: 0, cnt: 0 }
-        const avg = stat.cnt > 0 ? Math.round((stat.sum / stat.cnt) * 10) / 10 : 0
+        const avg = stat.cnt > 0 ? Math.round((stat.sum / stat.cnt) * 100) / 100 : 0
         return {
           rank: 1,
           student_id_code: stu.student_id_code ?? "",
@@ -204,8 +205,8 @@ export default function OrderOfMerit() {
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-slate-500">{stu.student_id_code}</td>
                     <td className="py-3 px-4 font-semibold text-slate-900">{stu.full_name ?? "Unknown student"}</td>
-                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-900">{stu.total_score}</td>
-                    <td className="py-3 px-4 text-center font-mono font-bold text-emerald-600">{stu.average_score}%</td>
+                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-900">{formatScore(stu.total_score)}</td>
+                    <td className="py-3 px-4 text-center font-mono font-bold text-emerald-600">{formatScore(stu.average_score)}%</td>
                   </tr>
                 ))}
               </tbody>

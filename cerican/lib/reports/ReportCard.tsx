@@ -1,6 +1,7 @@
 import React from 'react'
 import { Page, Text, View, Document, StyleSheet, Font } from '@react-pdf/renderer'
 import { calculateAggregate } from '@/lib/scoring/aggregate'
+import { formatScore } from '@/lib/scoring/format'
 
 Font.register({ family: 'Inter', src: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap' })
 
@@ -29,7 +30,7 @@ export function ReportCardPDF({ student, report, scores, settings }: any) {
             <Text style={{ fontWeight: 600 }}>
               Aggregate: {(() => {
                 const result = calculateAggregate(scores ?? [], report?.class_name)
-                return result.aggregate === null ? '—' : String(result.aggregate).padStart(2, '0')
+                return formatScore(result.aggregate)
               })()}
             </Text>
           </View>
@@ -57,9 +58,9 @@ export function ReportCardPDF({ student, report, scores, settings }: any) {
           {scores?.map((s: any) => (
             <View style={styles.row} key={s.subject_id}>
               <Text style={[styles.cell, { flex: 3 }]}>{s.subject_name ?? s.subject_id}</Text>
-              {settings.show_raw_class_score && <Text style={styles.cell}>{s.class_score ?? '-'}</Text>}
-              {settings.show_raw_exam_score && <Text style={styles.cell}>{s.exam_score ?? '-'}</Text>}
-              {settings.show_raw_score && <Text style={styles.cell}>{s.total_score ?? '-'}</Text>}
+              {settings.show_raw_class_score && <Text style={styles.cell}>{formatScore(s.class_score)}</Text>}
+              {settings.show_raw_exam_score && <Text style={styles.cell}>{formatScore(s.exam_score)}</Text>}
+              {settings.show_raw_score && <Text style={styles.cell}>{formatScore(s.total_score)}</Text>}
               {settings.show_grades_column && <Text style={styles.cell}>{s.grade ?? '-'}</Text>}
             </View>
           ))}

@@ -3,6 +3,7 @@ import * as React from "react"
 import { Button } from "@/components/ui/Button"
 import { saveScore, submitScoresheet, updateScoresheetConfigWeights } from "@/lib/actions/scores"
 import { calculateFinalGrade, RAW_MAX_SCORES, validateWeights, AssessmentWeights, DEFAULT_WEIGHTS } from "@/lib/scoring/weighted"
+import { formatScore, roundScore } from "@/lib/scoring/format"
 import { useRouter } from "next/navigation"
 
 interface Student {
@@ -77,10 +78,10 @@ export function ScoreEntryList({
     () => Object.fromEntries(students.map(s => [
       s.id,
       {
-        classwork_score: s.scores?.classwork_score !== null && s.scores?.classwork_score !== undefined ? String(s.scores.classwork_score) : "",
-        homework_score:  s.scores?.homework_score !== null && s.scores?.homework_score !== undefined ? String(s.scores.homework_score) : "",
-        classtest_score: s.scores?.classtest_score !== null && s.scores?.classtest_score !== undefined ? String(s.scores.classtest_score) : "",
-        exam_score:      s.scores?.exam_score !== null && s.scores?.exam_score !== undefined ? String(s.scores.exam_score) : "",
+        classwork_score: s.scores?.classwork_score !== null && s.scores?.classwork_score !== undefined ? formatScore(s.scores.classwork_score) : "",
+        homework_score:  s.scores?.homework_score !== null && s.scores?.homework_score !== undefined ? formatScore(s.scores.homework_score) : "",
+        classtest_score: s.scores?.classtest_score !== null && s.scores?.classtest_score !== undefined ? formatScore(s.scores.classtest_score) : "",
+        exam_score:      s.scores?.exam_score !== null && s.scores?.exam_score !== undefined ? formatScore(s.scores.exam_score) : "",
         total:    s.scores?.total_score ?? null,
         grade:    s.scores?.grade ?? null,
         position: s.scores?.position ?? null,
@@ -167,7 +168,7 @@ export function ScoreEntryList({
       if (isNaN(n)) return { num: null, err: `${label} must be a valid number` }
       if (n < 0) return { num: null, err: `${label} cannot be negative` }
       if (n > max) return { num: null, err: `${label} cannot exceed ${max}` }
-      return { num: n, err: null }
+      return { num: roundScore(n), err: null }
     }
 
     const cw = parseVal(s.classwork_score, RAW_MAX_SCORES.classwork, "Classwork")
@@ -184,7 +185,18 @@ export function ScoreEntryList({
     // Only save if at least one field is provided
     if (cw.num === null && hw.num === null && ct.num === null && ex.num === null) return
 
-    setScores(prev => ({ ...prev, [studentId]: { ...prev[studentId], saving: true, error: null } }))
+    setScores(prev => ({
+      ...prev,
+      [studentId]: {
+        ...prev[studentId],
+        classwork_score: cw.num === null ? prev[studentId].classwork_score : formatScore(cw.num),
+        homework_score: hw.num === null ? prev[studentId].homework_score : formatScore(hw.num),
+        classtest_score: ct.num === null ? prev[studentId].classtest_score : formatScore(ct.num),
+        exam_score: ex.num === null ? prev[studentId].exam_score : formatScore(ex.num),
+        saving: true,
+        error: null,
+      },
+    }))
 
     const res = await saveScore({
       student_id: studentId,
@@ -494,7 +506,7 @@ export function ScoreEntryList({
                   />
                   {calc.weighted.homework !== null && (
                     <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Weighted: {calc.weighted.homework} pts
+                      Weighted: {formatScore(calc.weighted.homework)} pts
                     </p>
                   )}
                 </div>
@@ -520,7 +532,7 @@ export function ScoreEntryList({
                   />
                   {calc.weighted.classwork !== null && (
                     <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Weighted: {calc.weighted.classwork} pts
+                      Weighted: {formatScore(calc.weighted.classwork)} pts
                     </p>
                   )}
                 </div>
@@ -546,7 +558,7 @@ export function ScoreEntryList({
                   />
                   {calc.weighted.classtest !== null && (
                     <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Weighted: {calc.weighted.classtest} pts
+                      Weighted: {formatScore(calc.weighted.classtest)} pts
                     </p>
                   )}
                 </div>
@@ -572,7 +584,7 @@ export function ScoreEntryList({
                   />
                   {calc.weighted.exam !== null && (
                     <p className="text-[10px] text-slate-500 font-mono mt-0.5">
-                      Weighted: {calc.weighted.exam} pts
+                      Weighted: {formatScore(calc.weighted.exam)} pts
                     </p>
                   )}
                 </div>
@@ -583,18 +595,18 @@ export function ScoreEntryList({
                 <div className="flex items-center gap-4 text-xs">
                   {calc.classScore !== null && (
                     <span className="text-slate-600">
-                      Class Score: <strong className="text-slate-900">{calc.classScore}</strong> / {weights.hwWeight + weights.cwWeight + weights.ctWeight}
+                      Class Score: <strong className="text-slate-900">{formatScore(calc.classScore)}</strong> / {weights.hwWeight + weights.cwWeight + weights.ctWeight}
                     </span>
                   )}
                   {calc.examScore !== null && (
                     <span className="text-slate-600">
-                      Exam: <strong className="text-slate-900">{calc.examScore}</strong> / {weights.examWeight}
+                      Exam: <strong className="text-slate-900">{formatScore(calc.examScore)}</strong> / {weights.examWeight}
                     </span>
                   )}
                   <span className="text-sm">
                     Final Score:{" "}
                     <span className={`text-base ${scoreColor(displayTotal)}`}>
-                      {displayTotal !== null ? displayTotal : "—"}
+                      {formatScore(displayTotal)}
                     </span>
                     {displayTotal !== null && <span className="text-xs font-normal text-slate-500"> / 100</span>}
                   </span>

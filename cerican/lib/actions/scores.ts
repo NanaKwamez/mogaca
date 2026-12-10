@@ -5,6 +5,7 @@ import { computeGrade, GES_STANDARD_BANDS } from "@/lib/scoring/grades"
 import { recomputeSubjectPositions } from "@/lib/scoring/positions"
 import { calculateFinalGrade, getClassAssessmentWeights, RAW_MAX_SCORES, resolveAssessmentWeights, validateWeights, AssessmentWeights, DEFAULT_WEIGHTS } from "@/lib/scoring/weighted"
 import { getUserRoleAndProfile } from "@/lib/auth/role"
+import { roundScore } from "@/lib/scoring/format"
 import { z } from "zod"
 
 // Score save schema — raw scores entered by teachers
@@ -13,11 +14,11 @@ const scoreSaveSchema = z.object({
   subject_id: z.string().uuid(),
   term_id: z.string().uuid(),
   class_id: z.string().uuid(),
-  classwork_score: z.number().min(0).max(RAW_MAX_SCORES.classwork).nullable().optional(),
-  homework_score: z.number().min(0).max(RAW_MAX_SCORES.homework).nullable().optional(),
-  classtest_score: z.number().min(0).max(RAW_MAX_SCORES.classtest).nullable().optional(),
-  exam_score: z.number().min(0).max(RAW_MAX_SCORES.exam).nullable().optional(),
-  class_score: z.number().min(0).nullable().optional(),
+  classwork_score: z.number().min(0).max(RAW_MAX_SCORES.classwork).transform(roundScore).nullable().optional(),
+  homework_score: z.number().min(0).max(RAW_MAX_SCORES.homework).transform(roundScore).nullable().optional(),
+  classtest_score: z.number().min(0).max(RAW_MAX_SCORES.classtest).transform(roundScore).nullable().optional(),
+  exam_score: z.number().min(0).max(RAW_MAX_SCORES.exam).transform(roundScore).nullable().optional(),
+  class_score: z.number().min(0).transform(roundScore).nullable().optional(),
 })
 
 const scoresheetWeightSchema = z.object({

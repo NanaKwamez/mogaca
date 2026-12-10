@@ -2,6 +2,7 @@
 
 import React, { useState } from "react"
 import { createClient } from "@/lib/supabase/client"
+import { formatScore } from "@/lib/scoring/format"
 
 export interface SubjectScoreItem {
   subject_id: string
@@ -105,7 +106,9 @@ export function ReportCard({ data }: { data: StudentReportData }) {
     totalTotalScoreSum += tot
   })
 
-  const computedRawScore = rawScore !== "—" ? rawScore : (totalTotalScoreSum > 0 ? totalTotalScoreSum : "—")
+  const computedRawScore = rawScore !== null && rawScore !== undefined && rawScore !== "—"
+    ? formatScore(rawScore)
+    : (totalTotalScoreSum > 0 ? formatScore(totalTotalScoreSum) : "—")
   const nextClass = getPromotedToText(className, termNumber, promotedTo)
   const department = getDepartment(className)
 
@@ -260,7 +263,7 @@ export function ReportCard({ data }: { data: StudentReportData }) {
           <div className="grid grid-cols-2 divide-x-2 divide-slate-900 border-b-2 border-slate-900">
             <div className="p-1.5 font-bold uppercase text-xs">
               AGGREGATE: <span className="font-mono font-extrabold text-sm ml-1 text-slate-900">
-                {typeof totalAggregate === "number" ? String(totalAggregate).padStart(2, "0") : "—"}
+                {formatScore(totalAggregate)}
               </span>
             </div>
             <div className="p-1.5 font-bold uppercase text-xs">
@@ -272,7 +275,7 @@ export function ReportCard({ data }: { data: StudentReportData }) {
               POSITION IN CLASS: <span className="font-mono font-extrabold text-sm text-indigo-900 ml-1">{typeof classRank === 'number' ? `${classRank}${getOrdinalSuffix(classRank)}` : classRank}</span>
             </div>
             <div className="p-1.5 font-bold uppercase text-xs">
-              CLASS AVERAGE SCORE: <span className="font-mono font-bold text-sm ml-1 text-slate-900">{classAverageScore ?? Math.round(totalTotalScoreSum / (subjects.length || 1))}</span>
+              CLASS AVERAGE SCORE: <span className="font-mono font-bold text-sm ml-1 text-slate-900">{formatScore(classAverageScore ?? Math.round(totalTotalScoreSum / (subjects.length || 1)))}</span>
             </div>
           </div>
           <div className="grid grid-cols-2 divide-x-2 divide-slate-900">
@@ -311,9 +314,9 @@ export function ReportCard({ data }: { data: StudentReportData }) {
                 return (
                   <tr key={sub.subject_id || idx} className="border-b border-slate-900">
                     <td className="py-1 px-3 font-bold uppercase border-r-2 border-slate-900 text-xs">{sub.subject_name}</td>
-                    <td className="py-1 px-2 text-center font-mono font-semibold border-r-2 border-slate-900 text-xs">{hasScore && cs > 0 ? cs : "—"}</td>
-                    <td className="py-1 px-2 text-center font-mono font-semibold border-r-2 border-slate-900 text-xs">{hasScore && ex > 0 ? ex : "—"}</td>
-                    <td className="py-1 px-2 text-center font-mono font-bold border-r-2 border-slate-900 text-xs">{hasScore && tot > 0 ? tot : "—"}</td>
+                    <td className="py-1 px-2 text-center font-mono font-semibold border-r-2 border-slate-900 text-xs">{hasScore && cs > 0 ? formatScore(cs) : "—"}</td>
+                    <td className="py-1 px-2 text-center font-mono font-semibold border-r-2 border-slate-900 text-xs">{hasScore && ex > 0 ? formatScore(ex) : "—"}</td>
+                    <td className="py-1 px-2 text-center font-mono font-bold border-r-2 border-slate-900 text-xs">{hasScore && tot > 0 ? formatScore(tot) : "—"}</td>
                     <td className="py-1 px-2 text-center font-bold border-r-2 border-slate-900 text-xs">{sub.grade ?? "—"}</td>
                     <td className="py-1 px-2 text-center font-bold text-indigo-900 text-xs">{posStr}</td>
                   </tr>
@@ -322,9 +325,9 @@ export function ReportCard({ data }: { data: StudentReportData }) {
               {/* TOTALS ROW */}
               <tr className="border-t-2 border-slate-900 bg-slate-100 font-black text-xs">
                 <td className="py-1 px-3 uppercase border-r-2 border-slate-900 text-xs">TOTALS</td>
-                <td className="py-1 px-2 text-center font-mono border-r-2 border-slate-900 text-xs">{totalClassScoreSum}</td>
-                <td className="py-1 px-2 text-center font-mono border-r-2 border-slate-900 text-xs">{totalExamScoreSum}</td>
-                <td className="py-1 px-2 text-center font-mono border-r-2 border-slate-900 text-xs">{totalTotalScoreSum}</td>
+                <td className="py-1 px-2 text-center font-mono border-r-2 border-slate-900 text-xs">{formatScore(totalClassScoreSum)}</td>
+                <td className="py-1 px-2 text-center font-mono border-r-2 border-slate-900 text-xs">{formatScore(totalExamScoreSum)}</td>
+                <td className="py-1 px-2 text-center font-mono border-r-2 border-slate-900 text-xs">{formatScore(totalTotalScoreSum)}</td>
                 <td className="py-1 px-2 border-r-2 border-slate-900"></td>
                 <td className="py-1 px-2"></td>
               </tr>

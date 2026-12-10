@@ -6,6 +6,7 @@ import { generateScoreBasedRemarks } from "@/lib/remarks/scoreRemark"
 import { getBulkAttendanceSummaries, getSectionFromClass } from "@/lib/attendance/service"
 import { getClassStudents } from "@/lib/students"
 import { calculateAggregate } from "@/lib/scoring/aggregate"
+import { roundScore } from "@/lib/scoring/format"
 import Link from "next/link"
 
 export default async function PrintReportCardsPage({
@@ -139,7 +140,7 @@ export default async function PrintReportCardsPage({
         cnt++
       }
     }
-    const avg = cnt > 0 ? Math.round((rawSum / cnt) * 10) / 10 : 0
+    const avg = cnt > 0 ? roundScore(rawSum / cnt) : 0
     studentTotals.push({ studentId: stu.id, rawScore: rawSum, count: cnt, avg })
   }
 
@@ -151,7 +152,7 @@ export default async function PrintReportCardsPage({
   // ── Class average (mean of all students' averages) ────────────────────────
   const studentsWithScores = studentTotals.filter(t => t.count > 0)
   const classAverage = studentsWithScores.length > 0
-    ? Math.round((studentsWithScores.reduce((s, t) => s + t.avg, 0) / studentsWithScores.length) * 10) / 10
+    ? roundScore(studentsWithScores.reduce((s, t) => s + t.avg, 0) / studentsWithScores.length)
     : null
 
   // ── Build ReportData array with Dynamic Attendance & Remarks ──────────────

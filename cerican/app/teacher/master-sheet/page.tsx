@@ -4,6 +4,7 @@ import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { PrintButton } from "@/components/ui/PrintButton"
 import Link from "next/link"
 import { getClassStudents } from "@/lib/students"
+import { formatScore } from "@/lib/scoring/format"
 
 function getShortSubjectName(name: string): string {
   const n = name.trim().toLowerCase()
@@ -158,7 +159,7 @@ export default async function TeacherMasterSheetPage({
             cnt++
           }
         }
-        const avg = cnt > 0 ? Math.round((sum / cnt) * 10) / 10 : 0
+        const avg = cnt > 0 ? Math.round((sum / cnt) * 100) / 100 : 0
         studentTotals[stu.id] = { total: sum, count: cnt, avg }
         totalsList.push({ studentId: stu.id, total: sum })
       }
@@ -339,7 +340,7 @@ export default async function TeacherMasterSheetPage({
                           className="py-1.5 px-1 text-sm print:text-[10px] text-text print:text-black text-center font-mono border-r border-border print:border-black"
                         >
                           {val !== null && val !== undefined ? (
-                            <span className="font-medium text-gray-900 print:text-black">{val}</span>
+                            <span className="font-medium text-gray-900 print:text-black">{formatScore(val)}</span>
                           ) : (
                             <span className="text-gray-300 print:text-gray-400">—</span>
                           )}
@@ -347,10 +348,10 @@ export default async function TeacherMasterSheetPage({
                       )
                     })}
                     <td className="py-1.5 px-1 text-sm print:text-[10px] font-bold text-primary print:text-black text-center font-mono bg-primary-light/5 print:bg-transparent border-r border-border print:border-black">
-                      {stat.total}
+                      {formatScore(stat.total)}
                     </td>
                     <td className="py-1.5 px-1 text-sm print:text-[10px] font-bold text-primary print:text-black text-center font-mono bg-primary-light/5 print:bg-transparent border-r border-border print:border-black">
-                      {stat.avg}
+                      {formatScore(stat.avg)}
                     </td>
                     <td className="py-1.5 px-1 text-sm print:text-[10px] font-bold text-indigo-700 print:text-black text-center font-mono bg-indigo-50/50 print:bg-transparent">
                       #{stat.rank}

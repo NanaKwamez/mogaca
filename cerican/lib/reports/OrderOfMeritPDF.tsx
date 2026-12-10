@@ -1,5 +1,6 @@
 import React from 'react'
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer'
+import { formatScore } from '@/lib/scoring/format'
 
 const styles = StyleSheet.create({
   page: { padding: 20, fontSize: 12 },
@@ -29,8 +30,8 @@ export default function OrderOfMeritPDF({ schoolName, className, termName, rows 
           <View key={r.student_id || idx} style={styles.row}>
             <Text style={styles.cellRank}>{idx + 1}</Text>
             <Text style={styles.cellName}>{r.name || r.student_name || '—'}</Text>
-            <Text style={styles.cellAgg}>{(r.aggregate ?? r.total_score)?.toString()}</Text>
-            <Text style={styles.cellOutOf}>{r.out_of ?? ''}</Text>
+            <Text style={styles.cellAgg}>{formatScore(r.aggregate ?? r.total_score)}</Text>
+            <Text style={styles.cellOutOf}>{formatScore(r.out_of)}</Text>
           </View>
         ))}
       </Page>

@@ -98,6 +98,8 @@ export function ScoreEntryList({
   } | null>(null)
 
   const isLocked = submissionStatus === "LOCKED"
+  const hasPendingScoreSaves = Object.values(scores).some(score => score.saving)
+  const hasScoreErrors = Object.values(scores).some(score => score.error)
 
   const totalWeightPercent = (weights.hwWeight || 0) + (weights.cwWeight || 0) + (weights.ctWeight || 0) + (weights.examWeight || 0)
   const isWeightValid = totalWeightPercent === 100
@@ -201,16 +203,29 @@ export function ScoreEntryList({
       },
     }))
 
-    const res = await saveScore({
-      student_id: studentId,
-      subject_id: subjectId,
-      term_id: termId,
-      class_id: classId,
-      classwork_score: cw.num,
-      homework_score: hw.num,
-      classtest_score: ct.num,
-      exam_score: ex.num,
-    })
+    let res
+    try {
+      res = await saveScore({
+        student_id: studentId,
+        subject_id: subjectId,
+        term_id: termId,
+        class_id: classId,
+        classwork_score: cw.num,
+        homework_score: hw.num,
+        classtest_score: ct.num,
+        exam_score: ex.num,
+      })
+    } catch (error) {
+      setScores(prev => ({
+        ...prev,
+        [studentId]: {
+          ...prev[studentId],
+          saving: false,
+          error: error instanceof Error ? error.message : "Could not save this student's scores.",
+        },
+      }))
+      return
+    }
 
     setScores(prev => ({
       ...prev,
@@ -233,7 +248,17 @@ export function ScoreEntryList({
   const handleSubmit = async () => {
     setSubmitting(true)
     setSubmitResult(null)
-    const res = await submitScoresheet(subjectId, classId, termId)
+    let res
+    try {
+      res = await submitScoresheet(subjectId, classId, termId)
+    } catch (error) {
+      setSubmitting(false)
+      setSubmitResult({
+        status: "error",
+        message: `Could not submit scoresheet: ${error instanceof Error ? error.message : String(error)}`,
+      })
+      return
+    }
     setSubmitting(false)
     if (res.success) {
       const status = res.remarkAutomation.status === "FAILED"
@@ -291,10 +316,16 @@ export function ScoreEntryList({
           {!isLocked && (
             <Button
               onClick={handleSubmit}
-              disabled={submitting}
+              disabled={submitting || hasPendingScoreSaves || hasScoreErrors}
               className="bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs"
             >
-              {submitting ? "Submitting..." : "Submit Scoresheet"}
+              {submitting
+                ? "Submitting..."
+                : hasPendingScoreSaves
+                  ? "Saving scores..."
+                  : hasScoreErrors
+                    ? "Fix score errors to submit"
+                    : "Submit Scoresheet"}
             </Button>
           )}
 

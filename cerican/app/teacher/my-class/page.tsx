@@ -5,6 +5,7 @@ import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { getBulkAttendanceSummaries } from "@/lib/attendance/service"
 import { getAttendanceForDate } from "@/lib/actions/attendance"
 import { DailyAttendanceTracker } from "@/components/teacher/DailyAttendanceTracker"
+import { ReportAttendanceEditor } from "@/components/teacher/ReportAttendanceEditor"
 import { Badge } from "@/components/ui/Badge"
 import { getClassStudents } from "@/lib/students"
 
@@ -66,6 +67,19 @@ export default async function TeacherMyClassPage() {
       gender: s.gender,
       days_present: summary?.days_present ?? 0,
       total_days: summary?.total_days ?? 0,
+    }
+  })
+
+  const reportAttendanceStudents = roster.map(student => {
+    const summary = attMap.get(student.id)
+    return {
+      id: student.id,
+      student_id_code: student.student_id_code,
+      full_name: student.full_name,
+      sourceDaysPresent: summary?.recorded_days_present ?? summary?.days_present ?? 0,
+      reportDaysPresent: summary?.days_present ?? 0,
+      hasOverride: summary?.is_report_override ?? false,
+      error: summary?.error,
     }
   })
 
@@ -165,6 +179,14 @@ export default async function TeacherMyClassPage() {
           </div>
         )}
       </section>
+
+      {ctx?.term_id && (
+        <ReportAttendanceEditor
+          classId={myClass.id}
+          termId={ctx.term_id}
+          students={reportAttendanceStudents}
+        />
+      )}
     </div>
   )
 }

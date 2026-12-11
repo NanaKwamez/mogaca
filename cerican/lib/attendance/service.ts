@@ -1,9 +1,12 @@
 import { createServerClient } from '@/lib/supabase/server'
+import { applyReportAttendanceOverride, type ReportAttendanceOverride } from './reportOverrides'
 
 export interface AttendanceSummary {
   days_present: number
   total_days: number
   pct: number | null
+  recorded_days_present?: number
+  is_report_override?: boolean
   error?: string
 }
 
@@ -170,53 +173,83 @@ export async function getBulkAttendanceSummaries(
     }
   }
 
-  // 3. Query attendance records for this term. Feeding records and fees are not attendance evidence.
+  // 3. Query report-only adjustments separately; the shared attendance sources remain read-only.
+  const { data: overrideRows, error: overridesError } = await supabase
+    .from('report_attendance_overrides')
+    .select('student_id, days_present')
+    .in('student_id', studentIds)
+    .eq('term_id', termId)
+
+  const overridesByStudent = new Map<string, ReportAttendanceOverride>()
+  if (overridesError) {
+    console.error('Could not load report attendance overrides:', overridesError.message)
+  } else {
+    for (const row of overrideRows ?? []) {
+      overridesByStudent.set(row.student_id, row)
+    }
+  }
+
+  // 4. Query attendance records for this term. Feeding records and fees are not attendance evidence.
   const { data: attendanceRows, error: attendanceError } = await supabase
     .from('attendance')
     .select('student_id, status, date')
     .in('student_id', studentIds)
     .eq('term_id', termId)
+  const sourceSummaries = new Map<string, AttendanceSummary>()
   if (attendanceError) {
     console.error('Could not load student attendance:', attendanceError.message)
     for (const sid of studentIds) {
-      result.set(sid, {
+      sourceSummaries.set(sid, {
         days_present: 0,
         total_days: 0,
         pct: null,
         error: 'Attendance records could not be loaded.',
       })
     }
-    return result
-  }
+  } else {
+    const presentDates = new Map<string, Set<string>>()
+    const recordedDates = new Map<string, Set<string>>()
+    for (const row of attendanceRows ?? []) {
+      const sid = row.student_id
+      const date = row.date
+      if (!recordedDates.has(sid)) recordedDates.set(sid, new Set())
+      recordedDates.get(sid)!.add(date)
+      if (row.status?.toLowerCase() === 'present') {
+        if (!presentDates.has(sid)) presentDates.set(sid, new Set())
+        presentDates.get(sid)!.add(date)
+      }
+    }
 
-  const presentDates = new Map<string, Set<string>>()
-  const recordedDates = new Map<string, Set<string>>()
-  for (const row of attendanceRows ?? []) {
-    const sid = row.student_id
-    const date = row.date
-    if (!recordedDates.has(sid)) recordedDates.set(sid, new Set())
-    recordedDates.get(sid)!.add(date)
-    if (row.status?.toLowerCase() === 'present') {
-      if (!presentDates.has(sid)) presentDates.set(sid, new Set())
-      presentDates.get(sid)!.add(date)
+    // 5. Assemble source attendance; recorded dates alone cannot establish the denominator.
+    for (const sid of studentIds) {
+      const days_present = presentDates.get(sid)?.size ?? 0
+      const hasRecords = (recordedDates.get(sid)?.size ?? 0) > 0
+      const effectiveTotal = hasRecords && total_days > 0 ? Math.max(total_days, days_present) : 0
+      const pct = hasRecords && effectiveTotal > 0
+        ? Math.round((days_present / effectiveTotal) * 1000) / 10
+        : null
+
+      sourceSummaries.set(sid, {
+        days_present,
+        recorded_days_present: days_present,
+        total_days: effectiveTotal,
+        pct,
+        ...(attendanceDataError ? { error: attendanceDataError } : {}),
+      })
     }
   }
 
-  // 4. Assemble attendance summaries. Recorded dates alone cannot establish the school-day denominator.
   for (const sid of studentIds) {
-    const days_present = presentDates.get(sid)?.size ?? 0
-    const hasRecords = (recordedDates.get(sid)?.size ?? 0) > 0
-    const effectiveTotal = hasRecords && total_days > 0 ? Math.max(total_days, days_present) : 0
-    const pct = hasRecords && effectiveTotal > 0
-      ? Math.round((days_present / effectiveTotal) * 1000) / 10
-      : null
-
-    result.set(sid, {
-      days_present,
-      total_days: effectiveTotal,
-      pct,
-      ...(attendanceDataError ? { error: attendanceDataError } : {}),
-    })
+    const summary = sourceSummaries.get(sid) ?? { days_present: 0, total_days: 0, pct: null }
+    const override = overridesByStudent.get(sid)
+    result.set(sid, override
+      ? applyReportAttendanceOverride(summary, override, total_days)
+      : {
+          ...summary,
+          ...(overridesError
+            ? { error: 'Report-only attendance adjustments could not be loaded. Apply Supabase migration 021_report_attendance_overrides.sql.' }
+            : {}),
+        })
   }
 
   return result

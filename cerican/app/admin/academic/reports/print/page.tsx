@@ -296,7 +296,7 @@ export default async function PrintReportCardsPage({
         headmasterRemark: remarkDetails.headmasterRemark ?? undefined,
         remarkStatus,
         remarkNote: attendanceError
-          ? "Attendance could not be verified; review required."
+          ? attSummary?.error ?? "Attendance could not be verified; review required."
           : remarkDetails.reason ?? undefined,
       }
     })

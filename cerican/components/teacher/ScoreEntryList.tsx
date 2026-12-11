@@ -92,7 +92,10 @@ export function ScoreEntryList({
   )
 
   const [submitting, setSubmitting] = React.useState(false)
-  const [submitResult, setSubmitResult] = React.useState<string | null>(null)
+  const [submitResult, setSubmitResult] = React.useState<{
+    status: "success" | "warning" | "error"
+    message: string
+  } | null>(null)
 
   const isLocked = submissionStatus === "LOCKED"
 
@@ -233,10 +236,18 @@ export function ScoreEntryList({
     const res = await submitScoresheet(subjectId, classId, termId)
     setSubmitting(false)
     if (res.success) {
-      setSubmitResult(`✓ Scoresheet submitted successfully. ${res.positions_updated} student positions calculated.`)
+      const status = res.remarkAutomation.status === "FAILED"
+        ? "warning"
+        : res.remarkAutomation.status === "COMPLETED_WITH_ISSUES"
+          ? "warning"
+          : "success"
+      setSubmitResult({
+        status,
+        message: `✓ Scoresheet submitted successfully. ${res.positions_updated} student positions calculated. ${res.remarkAutomation.message}`,
+      })
       router.refresh()
     } else {
-      setSubmitResult(`Error: ${res.error}`)
+      setSubmitResult({ status: "error", message: `Error: ${res.error}` })
     }
   }
 
@@ -418,11 +429,13 @@ export function ScoreEntryList({
 
       {submitResult && (
         <div className={`p-4 rounded-xl text-sm font-medium border ${
-          submitResult.startsWith("✓")
+          submitResult.status === "success"
             ? "bg-emerald-50 text-emerald-900 border-emerald-200"
-            : "bg-red-50 text-red-900 border-red-200"
+            : submitResult.status === "warning"
+              ? "bg-amber-50 text-amber-900 border-amber-200"
+              : "bg-red-50 text-red-900 border-red-200"
         }`}>
-          {submitResult}
+          {submitResult.message}
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import React from 'react'
-import { Page, Text, View, Document, StyleSheet, Font } from '@react-pdf/renderer'
+import { Page, Text, View, Document, StyleSheet, Font, Image } from '@react-pdf/renderer'
+import path from 'node:path'
 import { calculateAggregate } from '@/lib/scoring/aggregate'
 import { formatScore } from '@/lib/scoring/format'
 
@@ -8,12 +9,15 @@ Font.register({ family: 'Inter', src: 'https://fonts.googleapis.com/css2?family=
 const styles = StyleSheet.create({
   page: { fontFamily: 'Inter', fontSize: 11, padding: 24, backgroundColor: '#fff' },
   header: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  logo: { width: 52, height: 52, objectFit: 'contain' },
   title: { fontSize: 16, fontWeight: 600 },
   studentInfo: { marginBottom: 12 },
   table: { width: '100%', borderWidth: 1, borderColor: '#ddd', marginBottom: 12 },
   row: { flexDirection: 'row', borderBottomWidth: 1, borderColor: '#eee', paddingVertical: 6 },
   cell: { flex: 1, paddingHorizontal: 6 },
-  footer: { marginTop: 12, fontSize: 10 }
+  footer: { marginTop: 12, fontSize: 10 },
+  signatureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  signature: { width: 108, height: 42, objectFit: 'contain' }
 })
 
 export function ReportCardPDF({ student, report, scores, settings }: any) {
@@ -26,6 +30,10 @@ export function ReportCardPDF({ student, report, scores, settings }: any) {
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
+          <Image
+            src={path.join(process.cwd(), 'public', 'morning-glory-logo.png')}
+            style={styles.logo}
+          />
           <View style={styles.footer}>
             <Text style={{ fontWeight: 600 }}>
               Aggregate: {(() => {
@@ -73,7 +81,15 @@ export function ReportCardPDF({ student, report, scores, settings }: any) {
 
         <View style={styles.footer}>
           <Text>Generated: {report?.generated_at ?? ''}</Text>
-          <Text>School signature: ____________________</Text>
+          <View style={styles.signatureRow}>
+            <Text>Headteacher's signature:</Text>
+            {settings.show_signature !== false && (
+              <Image
+                src={path.join(process.cwd(), 'public', 'headmaster-signature.png')}
+                style={styles.signature}
+              />
+            )}
+          </View>
         </View>
       </Page>
     </Document>

@@ -3,6 +3,7 @@ import Link from "next/link"
 import { PrintButton } from "@/components/ui/PrintButton"
 import { getClassStudents } from "@/lib/students"
 import { formatScore } from "@/lib/scoring/format"
+import { loadClassMasterSheetData } from "@/lib/scoring/master-sheet-data"
 
 function getShortSubjectName(name: string): string {
   const n = name.trim().toLowerCase()
@@ -67,35 +68,19 @@ export default async function MasterScoreSheetPage({
   let subjects: any[] = []
   let scoresMap: Record<string, number | null> = {}
   let studentTotals: Record<string, { total: number; count: number; avg: number; rank?: number }> = {}
+  let masterSheetError: string | null = null
 
   if (selectedClassId && selectedTermId) {
-    const [studentsData, { data: subjData }] = await Promise.all([
-      getClassStudents(supabase, selectedClassId),
-      supabase
-        .from("subjects")
-        .select("id, name, display_order")
-        .eq("class_id", selectedClassId)
-        .order("display_order"),
-    ])
-
-    students = studentsData
-    subjects = subjData ?? []
-
-    const subjectIds = subjects.map((s) => s.id)
-    const studentIds = students.map((s) => s.id)
-
-    if (subjectIds.length > 0 && studentIds.length > 0) {
-      const { data: scoresData } = await supabase
-        .from("scores")
-        .select("student_id, subject_id, total_score")
-        .eq("term_id", selectedTermId)
-        .in("student_id", studentIds)
-        .in("subject_id", subjectIds)
-
-      for (const score of scoresData ?? []) {
-        const sc: any = score
-        scoresMap[`${sc.student_id}::${sc.subject_id}`] = sc.total_score
-      }
+    try {
+      students = await getClassStudents(supabase, selectedClassId)
+      const masterData = await loadClassMasterSheetData(
+        supabase,
+        selectedClassId,
+        selectedTermId,
+        students.map((student) => student.id)
+      )
+      subjects = masterData.subjects
+      scoresMap = masterData.scoresMap
 
       // Compute Total, Average, and Ranks
       const totalsList: { studentId: string; total: number }[] = []
@@ -122,6 +107,9 @@ export default async function MasterScoreSheetPage({
           studentTotals[item.studentId].rank = index + 1
         }
       })
+    } catch (error) {
+      masterSheetError = error instanceof Error ? error.message : String(error)
+      console.error("Could not load admin master score sheet:", masterSheetError)
     }
   }
 
@@ -164,7 +152,9 @@ export default async function MasterScoreSheetPage({
             ← Back to Academic
           </Link>
           <h1 className="text-2xl font-bold text-text">Master Score Sheet</h1>
-          <p className="text-text-muted mt-1">Overview of all student scores, totals, averages, and ranks by class.</p>
+          <p className="text-text-muted mt-1">
+            Overview of all student scores, totals, averages, and ranks for {currentClassName} — {currentYearLabel}, Term {currentTermNumber}.
+          </p>
         </div>
         <PrintButton />
       </div>
@@ -227,7 +217,11 @@ export default async function MasterScoreSheetPage({
         </div>
       </form>
 
-      {selectedClassId && selectedTermId ? (
+      {masterSheetError ? (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Master score sheet data could not be loaded: {masterSheetError}
+        </div>
+      ) : selectedClassId && selectedTermId ? (
         students.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-lg border border-border text-text-muted">
             <p className="text-lg font-medium">No active students in selected class</p>

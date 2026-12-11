@@ -104,7 +104,9 @@ export default async function TeacherScoresheetListPage() {
         <div>
           <h1 className="text-2xl font-bold">My Assigned Scoresheets</h1>
           <p className="text-sm text-text-muted mt-1">
-            {rows.length} assigned subject{rows.length !== 1 ? "s" : ""} for the current term.
+            {rows.length} assigned subject{rows.length !== 1 ? "s" : ""} for the current term. This list shows only sheets assigned to you; use the{" "}
+            <Link href="/teacher/master-sheet" className="text-primary hover:underline">Class Master Score Sheet</Link>{" "}
+            to review all subjects for your class.
           </p>
         </div>
       </header>

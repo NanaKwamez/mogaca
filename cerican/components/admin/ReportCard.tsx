@@ -162,13 +162,13 @@ export function ReportCard({ data }: { data: StudentReportData }) {
       <div>
         {/* 1. Header Section */}
         <div className="flex items-center justify-between border-b-2 border-slate-900 pb-2.5 mb-2.5">
-          {/* Left: Official Gold Crest Logo */}
-          <div className="w-44 h-44 flex items-center justify-center shrink-0">
+          {/* Left: monochrome crest prints clearly without color ink. */}
+          <div className="w-24 h-24 flex items-center justify-center shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/moggaca-logo.png"
+              src="/morning-glory-logo.png"
               alt="Morning Glory Academy Logo"
-              className="w-44 h-44 object-contain"
+              className="w-24 h-24 object-contain"
             />
           </div>
 
@@ -378,8 +378,14 @@ export function ReportCard({ data }: { data: StudentReportData }) {
             </div>
           </div>
 
-          <div className="p-1.5 font-bold uppercase flex justify-between items-center text-xs">
-            <span>HEADTEACHER'S SIGNATURE: ___________________________</span>
+          <div className="p-1.5 font-bold uppercase flex justify-between items-center text-xs min-h-[22mm]">
+            <span>HEADTEACHER&apos;S SIGNATURE:</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/headmaster-signature.png"
+              alt="Headteacher's signature"
+              className="w-[42mm] h-[20mm] object-contain"
+            />
           </div>
         </div>
       </div>

@@ -6,6 +6,8 @@ import { recomputeSubjectPositions } from "@/lib/scoring/positions"
 import { calculateFinalGrade, getClassAssessmentWeights, RAW_MAX_SCORES, resolveAssessmentWeights, validateWeights, AssessmentWeights, DEFAULT_WEIGHTS } from "@/lib/scoring/weighted"
 import { getUserRoleAndProfile } from "@/lib/auth/role"
 import { roundScore } from "@/lib/scoring/format"
+import { generateRemarksForClassTerm } from "@/lib/remarks/batch"
+import { getPendingSubjectSubmissions } from "@/lib/scoring/scoresheet-completion"
 import { z } from "zod"
 
 // Score save schema — raw scores entered by teachers
@@ -145,7 +147,14 @@ export async function saveScore(formData: unknown): Promise<ScoreSaveResult> {
 
 // Submit scoresheet → transition status and recompute positions transactionally
 export type SubmitSheetResult =
-  | { success: true; positions_updated: number }
+  | {
+      success: true
+      positions_updated: number
+      remarkAutomation: {
+        status: "WAITING" | "COMPLETED" | "COMPLETED_WITH_ISSUES" | "FAILED"
+        message: string
+      }
+    }
   | { success: false; error: string }
 
 export async function submitScoresheet(
@@ -199,7 +208,53 @@ export async function submitScoresheet(
     })
   }
 
-  return { success: true, positions_updated: posResult.updated }
+  let remarkAutomation: Extract<SubmitSheetResult, { success: true }>["remarkAutomation"]
+  try {
+    const { data: subjects, error: subjectsError } = await supabase
+      .from("subjects")
+      .select("id")
+      .eq("class_id", classId)
+    if (subjectsError) throw new Error(`Could not check class subject submissions: ${subjectsError.message}`)
+
+    const subjectIds = (subjects ?? []).map((subject: { id: string }) => subject.id)
+    if (subjectIds.length === 0) {
+      remarkAutomation = {
+        status: "FAILED",
+        message: "No subjects are configured for this class, so remarks could not be generated.",
+      }
+    } else {
+      const { data: submissions, error: submissionsError } = await supabase
+        .from("scoresheet_submissions")
+        .select("subject_id, status")
+        .eq("class_id", classId)
+        .eq("term_id", termId)
+        .in("subject_id", subjectIds)
+      if (submissionsError) throw new Error(`Could not check scoresheet submission status: ${submissionsError.message}`)
+
+      const pendingCount = getPendingSubjectSubmissions(subjectIds, submissions ?? []).length
+
+      if (pendingCount > 0) {
+        remarkAutomation = {
+          status: "WAITING",
+          message: `Remarks will generate automatically after the remaining ${pendingCount} class subject score sheet(s) are submitted.`,
+        }
+      } else {
+        const summary = await generateRemarksForClassTerm(classId, termId, session.user.id)
+        const issueCount = summary.errors.length
+        remarkAutomation = {
+          status: issueCount > 0 || summary.manual_review_required > 0 ? "COMPLETED_WITH_ISSUES" : "COMPLETED",
+          message: `Automatic remark generation processed ${summary.total} students and saved ${summary.generated} remarks.${summary.manual_review_required > 0 ? ` ${summary.manual_review_required} require manual review.` : ""}${issueCount > 0 ? ` ${issueCount} item(s) need attention in the admin remark report.` : ""}`,
+        }
+      }
+    }
+  } catch (error) {
+    remarkAutomation = {
+      status: "FAILED",
+      message: `Scoresheet submitted, but automatic remark generation could not complete: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  }
+
+  return { success: true, positions_updated: posResult.updated, remarkAutomation }
 }
 
 export async function updateScoresheetConfigWeights(params: {
